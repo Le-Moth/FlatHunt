@@ -1,1 +1,1 @@
-"""Backend-пакет FlatHunt."""
+"""FlatHunt backend package."""

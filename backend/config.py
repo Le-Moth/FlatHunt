@@ -1,8 +1,8 @@
-"""Конфигурация FlatHunt и параметры выбранного рынка (T1.1).
+"""FlatHunt configuration and selected-market parameters (T1.1).
 
-Этап 1 намеренно поддерживает ровно один явно выбранный рынок. Если файл
-рынка отсутствует или повреждён, мы бросаем ValueError и никогда не
-подставляем молча другой город/валюту.
+The project intentionally supports exactly one explicitly selected market at a
+time. If the market file is missing or malformed, we raise ValueError and never
+silently substitute another city or currency.
 """
 
 from __future__ import annotations
@@ -25,8 +25,8 @@ FRONTEND_DIR = BASE_DIR / "frontend"
 
 load_dotenv(BASE_DIR / ".env")
 
-# ID рынка — только безопасные символы, чтобы исключить path traversal
-# вида "../../etc/passwd" через пользовательский ввод.
+# Market IDs may contain only safe characters to prevent path traversal such as
+# "../../etc/passwd" through user input.
 _MARKET_ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
 
 REQUIRED_MARKET_KEYS = (
@@ -54,6 +54,14 @@ class Settings:
     qwen_model: str
     qwen_timeout_sec: int
     qwen_max_retries: int
+    vision_enabled: bool
+    vision_api_key: str
+    vision_base_url: str
+    vision_model: str
+    vision_timeout_sec: int
+    vision_max_retries: int
+    rag_top_k: int
+    rag_threshold: float
 
 
 def _env_int(name: str, default: int, *, minimum: int = 1) -> int:
@@ -63,15 +71,40 @@ def _env_int(name: str, default: int, *, minimum: int = 1) -> int:
     try:
         value = int(raw)
     except ValueError as exc:
-        raise ValueError(f"{name} должен быть целым числом, получено: {raw!r}") from exc
+        raise ValueError(f"{name} must be an integer, got: {raw!r}") from exc
     if value < minimum:
-        raise ValueError(f"{name} должен быть >= {minimum}, получено: {value}")
+        raise ValueError(f"{name} must be >= {minimum}, got: {value}")
     return value
+
+
+def _env_float(name: str, default: float, *, minimum: float = 0.0) -> float:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be a number, got: {raw!r}") from exc
+    if value < minimum:
+        raise ValueError(f"{name} must be >= {minimum}, got: {value}")
+    return value
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    normalized = raw.strip().lower()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name} must be a boolean, got: {raw!r}")
 
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    """Настройки приложения из окружения (читаются один раз)."""
+    """Application settings from the environment (read once)."""
     default_market = os.getenv("FLATHUNT_DEFAULT_MARKET", "tbilisi_ge").strip()
     database_url = os.getenv(
         "FLATHUNT_DATABASE_URL",
@@ -82,6 +115,20 @@ def get_settings() -> Settings:
         "http://localhost:8000,http://127.0.0.1:8000",
     )
     origins = tuple(origin.strip() for origin in raw_origins.split(",") if origin.strip())
+
+    qwen_api_key = (
+        os.getenv("QWEN_API_KEY", "").strip()
+        or os.getenv("GROQ_API_KEY", "").strip()
+    )
+    qwen_base_url = (
+        os.getenv("QWEN_BASE_URL", "https://api.groq.com/openai/v1").strip()
+        or "https://api.groq.com/openai/v1"
+    ).rstrip("/")
+    qwen_model = (
+        os.getenv("QWEN_MODEL", "qwen/qwen3.8-27b").strip()
+        or "qwen/qwen3.8-27b"
+    )
+
     return Settings(
         default_market=default_market,
         database_url=database_url,
@@ -89,20 +136,29 @@ def get_settings() -> Settings:
         max_image_bytes=_env_int("FLATHUNT_MAX_IMAGE_BYTES", 10 * 1024 * 1024),
         ocr_languages=os.getenv("FLATHUNT_OCR_LANGS", "eng+rus").strip() or "eng+rus",
         ocr_timeout_sec=_env_int("FLATHUNT_OCR_TIMEOUT_SEC", 30),
-        qwen_api_key=(
-            os.getenv("QWEN_API_KEY", "").strip()
-            or os.getenv("GROQ_API_KEY", "").strip()
-        ),
-        qwen_base_url=(
-            os.getenv("QWEN_BASE_URL", "https://api.groq.com/openai/v1").strip()
-            or "https://api.groq.com/openai/v1"
-        ).rstrip("/"),
-        qwen_model=(
-            os.getenv("QWEN_MODEL", "qwen/qwen3.8-27b").strip()
-            or "qwen/qwen3.8-27b"
-        ),
+        qwen_api_key=qwen_api_key,
+        qwen_base_url=qwen_base_url,
+        qwen_model=qwen_model,
         qwen_timeout_sec=_env_int("QWEN_TIMEOUT_SEC", 25),
         qwen_max_retries=_env_int("QWEN_MAX_RETRIES", 2, minimum=0),
+        vision_enabled=_env_bool("FLATHUNT_VISION_ENABLED", True),
+        vision_api_key=(
+            os.getenv("VISION_API_KEY", "").strip()
+            or os.getenv("QWEN_API_KEY", "").strip()
+            or os.getenv("GROQ_API_KEY", "").strip()
+        ),
+        vision_base_url=(
+            os.getenv("VISION_BASE_URL", "").strip()
+            or qwen_base_url
+        ).rstrip("/"),
+        vision_model=(
+            os.getenv("VISION_MODEL", "").strip()
+            or qwen_model
+        ),
+        vision_timeout_sec=_env_int("VISION_TIMEOUT_SEC", 60),
+        vision_max_retries=_env_int("VISION_MAX_RETRIES", 1, minimum=0),
+        rag_top_k=_env_int("FLATHUNT_RAG_TOP_K", 5),
+        rag_threshold=_env_float("FLATHUNT_RAG_THRESHOLD", 0.25),
     )
 
 
@@ -115,10 +171,10 @@ def _require_number(
 ) -> float:
     value = data.get(key)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"Рынок '{market_id}': поле '{key}' должно быть числом.")
+        raise ValueError(f"Market '{market_id}': field '{key}' must be a number.")
     if value < minimum:
         raise ValueError(
-            f"Рынок '{market_id}': поле '{key}' не может быть меньше {minimum}."
+            f"Market '{market_id}': field '{key}' cannot be less than {minimum}."
         )
     return float(value)
 
@@ -127,22 +183,22 @@ def _validate_market_config(data: dict[str, Any], market_id: str) -> None:
     missing = [key for key in REQUIRED_MARKET_KEYS if key not in data]
     if missing:
         raise ValueError(
-            f"Рынок '{market_id}': в конфиге отсутствуют обязательные поля: "
+            f"Market '{market_id}': config is missing required fields: "
             f"{', '.join(missing)}."
         )
 
     declared_id = data.get("market_id")
     if declared_id is not None and declared_id != market_id:
         raise ValueError(
-            f"Рынок '{market_id}': внутри файла указан другой market_id "
-            f"({declared_id!r}). Это защита от перепутанных конфигов."
+            f"Market '{market_id}': the file declares a different market_id "
+            f"({declared_id!r}). This protects against mixed-up configs."
         )
 
     currency = data.get("currency")
     if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency):
         raise ValueError(
-            f"Рынок '{market_id}': currency должен быть трёхбуквенным кодом "
-            f"в верхнем регистре (например, GEL, EUR)."
+            f"Market '{market_id}': currency must be a three-letter uppercase "
+            f"code (for example GEL or EUR)."
         )
 
     _require_number(data, "default_deposit_months", market_id)
@@ -152,12 +208,12 @@ def _validate_market_config(data: dict[str, Any], market_id: str) -> None:
 
     if float(data["default_deposit_months"]) > 12:
         raise ValueError(
-            f"Рынок '{market_id}': default_deposit_months выглядит некорректно "
-            f"(> 12 месяцев)."
+            f"Market '{market_id}': default_deposit_months looks invalid "
+            f"(> 12 months)."
         )
     if float(data["typical_agency_fee_pct"]) > 200:
         raise ValueError(
-            f"Рынок '{market_id}': typical_agency_fee_pct выглядит некорректно "
+            f"Market '{market_id}': typical_agency_fee_pct looks invalid "
             f"(> 200%)."
         )
 
@@ -168,21 +224,21 @@ def _validate_market_config(data: dict[str, Any], market_id: str) -> None:
         or not all(isinstance(lang, str) and re.fullmatch(r"[a-z]{2}", lang) for lang in languages)
     ):
         raise ValueError(
-            f"Рынок '{market_id}': supported_languages должен быть непустым "
-            f"списком двухбуквенных кодов (ru, en, ka, pl...)."
+            f"Market '{market_id}': supported_languages must be a non-empty "
+            f"list of two-letter codes (ru, en, ka, pl...)."
         )
 
 
 def load_market_config(market_id: str) -> dict[str, Any]:
-    """Загружает конфиг рынка из knowledge_base/markets/{market_id}.json.
+    """Load a market config from knowledge_base/markets/{market_id}.json.
 
-    Возвращает независимую копию, чтобы вызывающий код не мог испортить кэш.
-    Бросает ValueError для невалидного ID, отсутствующего или битого файла.
+    Returns an independent copy so callers cannot mutate the cache. Raises
+    ValueError for an invalid ID, a missing file, or malformed JSON.
     """
     if not isinstance(market_id, str) or not _MARKET_ID_RE.fullmatch(market_id):
         raise ValueError(
-            "Некорректный market_id. Разрешены строчные латинские буквы, "
-            "цифры и подчёркивание, например 'tbilisi_ge'."
+            "Invalid market_id. Only lowercase Latin letters, digits, and "
+            "underscores are allowed, for example 'tbilisi_ge'."
         )
 
     if market_id in _MARKET_CACHE:
@@ -191,7 +247,7 @@ def load_market_config(market_id: str) -> dict[str, Any]:
     path = MARKETS_DIR / f"{market_id}.json"
     if not path.is_file():
         raise ValueError(
-            f"Рынок '{market_id}' не найден: отсутствует файл "
+            f"Market '{market_id}' was not found: missing file "
             f"knowledge_base/markets/{market_id}.json."
         )
 
@@ -200,12 +256,12 @@ def load_market_config(market_id: str) -> dict[str, Any]:
             data = json.load(handle)
     except json.JSONDecodeError as exc:
         raise ValueError(
-            f"Рынок '{market_id}': файл конфигурации содержит некорректный JSON "
-            f"(строка {exc.lineno}, колонка {exc.colno})."
+            f"Market '{market_id}': config file contains invalid JSON "
+            f"(line {exc.lineno}, column {exc.colno})."
         ) from exc
 
     if not isinstance(data, dict):
-        raise ValueError(f"Рынок '{market_id}': конфиг должен быть JSON-объектом.")
+        raise ValueError(f"Market '{market_id}': config must be a JSON object.")
 
     _validate_market_config(data, market_id)
     _MARKET_CACHE[market_id] = copy.deepcopy(data)
@@ -213,5 +269,5 @@ def load_market_config(market_id: str) -> dict[str, Any]:
 
 
 def clear_market_config_cache() -> None:
-    """Сброс кэша рынков (используется в тестах)."""
+    """Clear the market cache (used by tests)."""
     _MARKET_CACHE.clear()

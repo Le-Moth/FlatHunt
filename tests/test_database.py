@@ -33,7 +33,7 @@ def test_project_graph_is_persisted_and_cascades(tmp_path, monkeypatch):
         )
         project.points.append(
             UserPoint(
-                label="Работа",
+                label="Work",
                 address="Rustaveli Avenue, Tbilisi",
                 lat=41.6934,
                 lon=44.8015,
@@ -43,26 +43,26 @@ def test_project_graph_is_persisted_and_cascades(tmp_path, monkeypatch):
             )
         )
         listing = Listing(
-            title="2-комнатная в Ваке",
+            title="2-bedroom in Vake",
             source_type="text",
-            raw_text="Сдаётся квартира, 1200 GEL в месяц.",
-            language="ru",
+            raw_text="Apartment for rent, 1200 GEL per month.",
+            language="en",
         )
         field = ExtractedField(
             field_name="rent",
             value_json={"amount": 1200, "currency": "GEL", "period": "month"},
             status="confirmed",
-            evidence_quote="1200 GEL в месяц",
-            quote_start_idx=19,
-            quote_end_idx=35,
+            evidence_quote="1200 GEL per month",
+            quote_start_idx=20,
+            quote_end_idx=38,
             quote_verified=True,
         )
         risk = RiskFlag(
             source="python_rule",
             category="Financial",
-            title="Высокий первоначальный платёж",
+            title="High move-in cost",
             severity="high",
-            questions_json=["Сколько всего нужно на входе?"],
+            questions_json=["How much is due in total before moving in?"],
         )
         snapshot = CostSnapshot(
             c_monthly_min=1200.0,
@@ -98,7 +98,7 @@ def test_project_graph_is_persisted_and_cascades(tmp_path, monkeypatch):
         assert len(loaded.listings) == 1
         assert loaded.listings[0].cost_snapshot is not None
         assert loaded.listings[0].cost_snapshot.breakdown_json["utilities"] == "unknown"
-        assert loaded.listings[0].raw_text == "Сдаётся квартира, 1200 GEL в месяц."
+        assert loaded.listings[0].raw_text == "Apartment for rent, 1200 GEL per month."
 
         session.delete(loaded)
         session.commit()

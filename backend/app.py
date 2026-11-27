@@ -1,4 +1,4 @@
-"""Точка входа FastAPI: API этапов 1–2 и статика сайта."""
+"""FastAPI entry point: Stage 1-3 API and the static demo site."""
 
 from __future__ import annotations
 
@@ -13,10 +13,11 @@ from sqlalchemy import text
 from backend.config import FRONTEND_DIR, get_settings, load_market_config
 from backend.database import get_engine, init_db
 from backend.routes.listings import router as listings_router
+from backend.routes.rag import router as rag_router
 from backend.schemas import HealthResponse
 
-APP_VERSION = "0.2.0"
-STAGE = 2
+APP_VERSION = "0.3.0"
+STAGE = 3
 
 
 @asynccontextmanager
@@ -29,9 +30,11 @@ app = FastAPI(
     title="FlatHunt API",
     version=APP_VERSION,
     description=(
-        "FlatHunt — Your True Cost of Renting. "
-        "Этап 1: каркас, SQLite и защита входных данных (R3.1). "
-        "Этап 2: Qwen 3.8 27B, строгая JSON Schema и Evidence Validator (R3.2)."
+        "FlatHunt - Your True Cost of Renting. "
+        "Stage 1: SQLite skeleton and input protection (R3.1). "
+        "Stage 2: Qwen 3.8 27B, strict JSON Schema, and the independent "
+        "Evidence Validator (R3.2). "
+        "Stage 3: grounded RAG over local rental-market nuances (T3.1-T3.3)."
     ),
     lifespan=lifespan,
 )
@@ -45,11 +48,12 @@ app.add_middleware(
 )
 
 app.include_router(listings_router)
+app.include_router(rag_router)
 
 
 @app.get("/api/health", response_model=HealthResponse, tags=["system"])
 def health():
-    """Проверка живости API, БД и выбранного рынка."""
+    """Check the API, database, and selected market without raising."""
     settings = get_settings()
 
     database_status = "ok"
@@ -57,7 +61,7 @@ def health():
     try:
         with get_engine().connect() as connection:
             connection.execute(text("SELECT 1"))
-    except Exception as exc:  # noqa: BLE001 - health обязан не падать
+    except Exception as exc:  # noqa: BLE001 - health must never crash
         database_status = "error"
         database_error = str(exc)
 
@@ -87,13 +91,13 @@ def health():
 
 @app.get("/api/markets/{market_id}", tags=["markets"])
 def get_market_config(market_id: str):
-    """Публичный просмотр конфига рынка (демонстрация T1.1)."""
+    """Public market config view (T1.1 demo)."""
     try:
         return load_market_config(market_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-# Статика монтируется последней, чтобы не перехватывать /api/*.
+# Static files are mounted last so they never shadow /api/* routes.
 if FRONTEND_DIR.is_dir():
     app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")

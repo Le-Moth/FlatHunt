@@ -12,13 +12,13 @@ from conftest import VALID_LISTING, make_valid_extraction
 
 
 def test_exact_quote_returns_original_indices():
-    text = "Квартира 1200 GEL в месяц."
+    text = "Apartment 1200 GEL per month."
     result = verify_quote_in_text(text, "1200 GEL")
 
     assert result == {
         "verified": True,
-        "start_idx": 9,
-        "end_idx": 17,
+        "start_idx": 10,
+        "end_idx": 18,
         "match_type": "exact",
     }
 
@@ -33,8 +33,8 @@ def test_exact_quote_is_case_insensitive():
 
 
 def test_quote_with_extra_whitespace_is_normalized():
-    text = "1200  GEL\nв месяц"
-    result = verify_quote_in_text(text, "1200 GEL в месяц")
+    text = "1200  GEL\nper month"
+    result = verify_quote_in_text(text, "1200 GEL per month")
 
     assert result["verified"] is True
     assert result["match_type"] == "normalized"
@@ -43,8 +43,8 @@ def test_quote_with_extra_whitespace_is_normalized():
 
 
 def test_quote_survives_html_tags():
-    text = "Сдаётся <b>квартира</b> в Тбилиси"
-    result = verify_quote_in_text(text, "Сдаётся квартира в Тбилиси")
+    text = "Apartment <b>for rent</b> in Tbilisi"
+    result = verify_quote_in_text(text, "Apartment for rent in Tbilisi")
 
     assert result["verified"] is True
     assert result["match_type"] == "normalized"
@@ -53,7 +53,7 @@ def test_quote_survives_html_tags():
 
 
 def test_hallucinated_quote_is_not_found():
-    result = verify_quote_in_text("Квартира 1200 GEL", "999 USD с бассейном")
+    result = verify_quote_in_text("Apartment 1200 GEL", "999 USD with a pool")
 
     assert result == {
         "verified": False,
@@ -65,7 +65,7 @@ def test_hallucinated_quote_is_not_found():
 
 @pytest.mark.parametrize("quote", ["", "   ", None])
 def test_empty_quote_is_not_found(quote):
-    assert verify_quote_in_text("Квартира 1200 GEL", quote)["verified"] is False
+    assert verify_quote_in_text("Apartment 1200 GEL", quote)["verified"] is False
 
 
 def test_sanitize_keeps_fully_verified_extraction(valid_extraction):
@@ -79,8 +79,8 @@ def test_sanitize_keeps_fully_verified_extraction(valid_extraction):
     assert result["agency_fee"]["amount"] == 600
     assert result["contract_terms"]["formal_contract"] == "no"
     assert result["realtor_signals"]["hidden_agent_phrases"] == [
-        "без договора",
-        "только наличными",
+        "no contract",
+        "cash only",
     ]
     assert len(result["amenities"]["verified_evidence"]) == 2
     assert len(result["raw_risks"]) == 1
@@ -96,7 +96,7 @@ def test_fake_rent_is_reset_to_unknown(valid_extraction):
         "currency": "USD",
         "period": "month",
         "status": "confirmed",
-        "evidence": "999 USD в месяц",
+        "evidence": "999 USD per month",
     }
 
     result = sanitize_and_validate_extraction(VALID_LISTING, valid_extraction)
@@ -148,15 +148,15 @@ def test_contradiction_requires_both_quotes(valid_extraction):
     valid_extraction["contradictions"] = [
         {
             "field": "utilities",
-            "quote_a": "коммунальные платежи отдельно",
-            "quote_b": "рядом метро",
-            "explanation": "Проверочное противоречие с двумя реальными цитатами.",
+            "quote_a": "utilities paid separately",
+            "quote_b": "near the metro",
+            "explanation": "Test contradiction with two real quotes.",
         },
         {
             "field": "rent",
-            "quote_a": "1200 GEL в месяц",
-            "quote_b": "выдуманная цитата",
-            "explanation": "Эта запись должна быть удалена.",
+            "quote_a": "1200 GEL per month",
+            "quote_b": "invented quote",
+            "explanation": "This entry must be removed.",
         },
     ]
 
@@ -175,8 +175,8 @@ def test_raw_risks_without_verified_quote_are_dropped(valid_extraction):
         {
             "type": "invented",
             "severity": "low",
-            "evidence": "выдуманная цитата",
-            "explanation": "Этого нет в объявлении.",
+            "evidence": "invented quote",
+            "explanation": "This is not in the listing.",
         }
     )
 
@@ -190,14 +190,14 @@ def test_raw_risks_without_verified_quote_are_dropped(valid_extraction):
 def test_amenities_keep_only_verified_quotes(valid_extraction):
     valid_extraction["amenities"] = {
         "area_sqm": 55,
-        "noise_info": "тихо",
+        "noise_info": "quiet",
         "pets_allowed": True,
-        "evidence_list": ["Есть балкон, интернет", "выдуманный балкон"],
+        "evidence_list": ["Balcony, internet", "invented balcony"],
     }
 
     result = sanitize_and_validate_extraction(VALID_LISTING, valid_extraction)
 
-    assert result["amenities"]["evidence_list"] == ["Есть балкон, интернет"]
+    assert result["amenities"]["evidence_list"] == ["Balcony, internet"]
     assert len(result["amenities"]["verified_evidence"]) == 1
     assert result["amenities"]["area_sqm"] == 55
     assert result["amenities"]["quote_verified"] is True
@@ -210,9 +210,9 @@ def test_amenities_keep_only_verified_quotes(valid_extraction):
 def test_amenities_without_any_verified_quote_are_reset(valid_extraction):
     valid_extraction["amenities"] = {
         "area_sqm": 55,
-        "noise_info": "тихо",
+        "noise_info": "quiet",
         "pets_allowed": True,
-        "evidence_list": ["выдуманный балкон"],
+        "evidence_list": ["invented balcony"],
     }
 
     result = sanitize_and_validate_extraction(VALID_LISTING, valid_extraction)
@@ -227,13 +227,13 @@ def test_amenities_without_any_verified_quote_are_reset(valid_extraction):
 
 def test_realtor_phrases_are_filtered(valid_extraction):
     valid_extraction["realtor_signals"]["hidden_agent_phrases"] = [
-        "без договора",
-        "выдуманная фраза",
+        "no contract",
+        "invented phrase",
     ]
 
     result = sanitize_and_validate_extraction(VALID_LISTING, valid_extraction)
 
-    assert result["realtor_signals"]["hidden_agent_phrases"] == ["без договора"]
+    assert result["realtor_signals"]["hidden_agent_phrases"] == ["no contract"]
     assert len(result["realtor_signals"]["verified_phrases"]) == 1
     assert any(
         item["field"] == "realtor_signals.hidden_agent_phrases[1]"

@@ -1,7 +1,8 @@
-"""Очистка, нормализация и защита входных объявлений (T1.2, R3.1).
+"""Input cleaning, normalization, and protection for listings (T1.2, R3.1).
 
-Модуль не доверяет пользовательскому вводу и не создаёт «фиктивную квартиру»
-из мусора. Все ошибки возвращаются структурно, а не приводят к падению API.
+The module does not trust user input and never creates a "fake apartment" from
+garbage. Every error is returned structurally instead of crashing the API.
+Photos are read by the multimodal model first; Tesseract OCR is a fallback.
 """
 
 from __future__ import annotations
@@ -15,6 +16,10 @@ from typing import Any
 from PIL import Image
 
 from backend.config import get_settings
+from backend.services.vision_extractor import (
+    VisionExtractionError,
+    extract_text_with_vision,
+)
 
 MIN_TEXT_LENGTH = 30
 TRUNCATED_TEXT_LENGTH = 60
@@ -24,9 +29,21 @@ MAX_IMAGE_PIXELS = 40_000_000
 SUPPORTED_IMAGE_TYPES = frozenset({"image/png", "image/jpeg", "image/webp"})
 _MIME_ALIASES = {"image/jpg": "image/jpeg", "image/pjpeg": "image/jpeg"}
 
-# Ключевые слова аренды на поддерживаемых языках. Проверяем подстроки,
-# чтобы ловить словоформы («сдаётся», «сдаю», «сдам»).
+# Rental keywords in supported languages. Substrings are used to catch word
+# forms such as "rent" and "renting" (and the Russian stems below).
 RENTAL_KEYWORDS = (
+    # en
+    "rent",
+    "apartment",
+    "flat",
+    "studio",
+    "bedroom",
+    "landlord",
+    "tenant",
+    "deposit",
+    "utilities",
+    "lease",
+    "monthly",
     # ru
     "аренд",
     "сдам",
@@ -45,18 +62,6 @@ RENTAL_KEYWORDS = (
     "риелтор",
     "риэлтор",
     "посуточ",
-    # en
-    "rent",
-    "apartment",
-    "flat",
-    "studio",
-    "bedroom",
-    "landlord",
-    "tenant",
-    "deposit",
-    "utilities",
-    "lease",
-    "monthly",
     # ka
     "ბინა",
     "გირავდება",
@@ -94,10 +99,10 @@ CURRENCY_TOKENS = (
 )
 
 PERIOD_WORDS = (
-    "месяц",
-    "мес",
     "month",
     "mo",
+    "месяц",
+    "мес",
     "თვე",
     "miesiąc",
     "miesiac",
@@ -143,7 +148,7 @@ _JPEG_MAGIC = b"\xff\xd8\xff"
 
 
 class InputCleanerError(Exception):
-    """Базовая ошибка обработки файла/изображения."""
+    """Base error for file or image processing."""
 
     default_error_code = "INPUT_ERROR"
 
@@ -167,19 +172,19 @@ class InputCleanerError(Exception):
 
 
 class UnsupportedFileError(InputCleanerError):
-    """Неподдерживаемый, пустой, слишком большой или битый файл."""
+    """Unsupported, empty, too large, or corrupted file."""
 
     default_error_code = "UNSUPPORTED_FILE"
 
 
 class OCREngineUnavailableError(InputCleanerError):
-    """OCR-движок недоступен — честная ошибка вместо выдуманного текста."""
+    """Neither the vision model nor OCR could read the image."""
 
     default_error_code = "OCR_UNAVAILABLE"
 
 
 class OCRExtractionError(InputCleanerError):
-    """Изображение прочитано, но текст не распознан."""
+    """The image was readable, but no text was found."""
 
     default_error_code = "OCR_NO_TEXT"
 
@@ -198,11 +203,11 @@ def _validation_error(
 
 
 def _clean_text(raw_text: str) -> str:
-    """Детерминированная очистка без изменения исходной строки."""
+    """Deterministic cleaning that never mutates the original string."""
     text = raw_text.replace("\r\n", "\n").replace("\r", "\n")
     text = text.replace("\u2028", "\n").replace("\u2029", "\n")
 
-    # Сначала раскрываем HTML-сущности, чтобы &lt;script&gt; тоже был пойман.
+    # Decode HTML entities first so that &lt;script&gt; is caught too.
     text = html.unescape(text)
     text = _HTML_COMMENT_RE.sub("", text)
     text = _HTML_SCRIPT_STYLE_RE.sub("", text)
@@ -224,10 +229,10 @@ def _has_rental_keyword(text_lower: str) -> bool:
 
 
 def _has_price_signal(text_lower: str) -> bool:
-    """Цена = число рядом с валютой/периодом оплаты.
+    """A price is a number next to a currency or a payment period.
 
-    Голое «12345» без валюты и периода ценой не считается — иначе мусор
-    вроде «asdfghjkl 12345 !!!» проходил бы валидацию.
+    A bare "12345" without currency or period is not a price; otherwise garbage
+    such as "asdfghjkl 12345 !!!" would pass validation.
     """
     if not _NUMBER_RE.search(text_lower):
         return False
@@ -245,54 +250,54 @@ def _meaningful_ratio(text: str) -> float:
 
 
 def validate_raw_listing(raw_text: str) -> dict[str, Any]:
-    """Проверяет, что из текста вообще можно извлекать условия аренды.
+    """Check whether rental terms can be extracted from the text at all.
 
-    Возвращает ровно пять ключей: is_valid, error_code, error_message,
-    suggestion. Не бросает исключений на пользовательский ввод.
+    Returns exactly five keys: is_valid, error_code, error_message, suggestion,
+    and does not raise on user input.
     """
     if not isinstance(raw_text, str):
         return _validation_error(
             "EMPTY_TEXT",
-            "Текст объявления отсутствует.",
-            "Вставьте текст объявления или загрузите фото.",
+            "Listing text is missing.",
+            "Paste the listing text or upload a photo.",
         )
 
     cleaned = _clean_text(raw_text)
     if not cleaned:
         return _validation_error(
             "EMPTY_TEXT",
-            "Текст объявления пуст.",
-            "Вставьте текст объявления или загрузите фото.",
+            "Listing text is empty.",
+            "Paste the listing text or upload a photo.",
         )
 
     text_lower = cleaned.lower()
     has_keyword = _has_rental_keyword(text_lower)
     has_price = _has_price_signal(text_lower)
 
-    # Проверяем «мусорность» до длины: пример из ТЗ
-    # «asdfghjkl 12345 !!!» должен давать UNUSABLE_CONTENT, а не TOO_SHORT.
+    # Check garbage before length: the spec's example
+    # "asdfghjkl 12345 !!!" must return UNUSABLE_CONTENT, not TOO_SHORT.
     if _meaningful_ratio(cleaned) < MIN_ALNUM_RATIO:
         return _validation_error(
             "UNUSABLE_CONTENT",
-            "Текст состоит в основном из случайных символов и не похож на объявление.",
-            "Вставьте реальное описание квартиры с ценой и условиями аренды.",
+            "The text consists mostly of random characters and does not look like a listing.",
+            "Paste a real apartment description with a price and rental terms.",
         )
     if not has_keyword and not has_price:
         return _validation_error(
             "UNUSABLE_CONTENT",
-            "В тексте нет ни ключевых слов аренды, ни цены с валютой/периодом оплаты.",
-            "Добавьте описание квартиры, цену и условия аренды.",
+            "The text has neither rental keywords nor a price with a currency or payment period.",
+            "Add an apartment description, price, and rental terms.",
         )
 
     if len(cleaned) < MIN_TEXT_LENGTH:
         return _validation_error(
             "TOO_SHORT",
-            f"Текст слишком короткий: {len(cleaned)} символов, минимум {MIN_TEXT_LENGTH}.",
-            "Добавьте описание, цену и условия аренды.",
+            f"Text is too short: {len(cleaned)} characters, minimum {MIN_TEXT_LENGTH}.",
+            "Add a description, price, and rental terms.",
         )
 
-    # Консервативная эвристика обрезанного текста: коротко, без цены,
-    # без завершающей пунктуации и последний символ — буква/цифра.
+    # Conservative truncated-text heuristic: short, no price, no terminal
+    # punctuation, and the last character is a letter or digit.
     last_char = cleaned[-1]
     if (
         len(cleaned) < TRUNCATED_TEXT_LENGTH
@@ -302,8 +307,8 @@ def validate_raw_listing(raw_text: str) -> dict[str, Any]:
     ):
         return _validation_error(
             "TRUNCATED_TEXT",
-            "Похоже, текст обрезан: нет цены и текст заканчивается на полуслове.",
-            "Вставьте объявление целиком, включая цену и условия аренды.",
+            "The text looks truncated: there is no price and it ends mid-word.",
+            "Paste the full listing, including the price and rental terms.",
         )
 
     return {
@@ -315,10 +320,10 @@ def validate_raw_listing(raw_text: str) -> dict[str, Any]:
 
 
 def _detect_language(cleaned_text: str) -> str:
-    """Эвристика по алфавитам: ru / en / ka / pl / mixed.
+    """Alphabet heuristic: ru / en / ka / pl / mixed.
 
-    Детерминирована (важно для R2.3) и не зависит от длины текста так
-    сильно, как langdetect на коротких объявлениях.
+    Deterministic (important for R2.3) and less dependent on text length than
+    langdetect on short listings.
     """
     counts = {"ka": 0, "ru": 0, "latin": 0, "other": 0}
     for char in cleaned_text:
@@ -361,9 +366,9 @@ def _detect_language(cleaned_text: str) -> str:
 
 
 def normalize_listing_text(raw_text: str) -> dict[str, str]:
-    """Сохраняет original_text байт-в-байт и возвращает cleaned_text + язык."""
+    """Keep original_text byte-for-byte and return cleaned_text + language."""
     if not isinstance(raw_text, str):
-        raise TypeError("raw_text должен быть строкой")
+        raise TypeError("raw_text must be a string")
 
     cleaned = _clean_text(raw_text)
     return {
@@ -401,49 +406,96 @@ def _verify_image(file_bytes: bytes) -> None:
             image.verify()
     except Image.DecompressionBombError as exc:
         raise UnsupportedFileError(
-            "Изображение слишком большое по количеству пикселей.",
+            "The image has too many pixels.",
             error_code="IMAGE_TOO_LARGE",
-            suggestion="Загрузите изображение меньшего разрешения или вставьте текст.",
+            suggestion="Upload a lower-resolution image or paste the text.",
         ) from exc
     except Exception as exc:
         raise UnsupportedFileError(
-            "Файл повреждён или не является изображением.",
+            "The file is corrupted or is not an image.",
             error_code="CORRUPTED_IMAGE",
-            suggestion="Загрузите PNG, JPEG или WEBP либо вставьте текст вручную.",
+            suggestion="Upload a PNG, JPEG, or WEBP file, or paste the text manually.",
         ) from exc
 
     if width <= 0 or height <= 0:
         raise UnsupportedFileError(
-            "У изображения некорректные размеры.",
+            "The image has invalid dimensions.",
             error_code="CORRUPTED_IMAGE",
-            suggestion="Загрузите другое изображение или вставьте текст вручную.",
+            suggestion="Upload another image or paste the text manually.",
         )
     if width * height > MAX_IMAGE_PIXELS:
         raise UnsupportedFileError(
-            "Изображение слишком большое по количеству пикселей.",
+            "The image has too many pixels.",
             error_code="IMAGE_TOO_LARGE",
-            suggestion="Загрузите изображение меньшего разрешения или вставьте текст.",
+            suggestion="Upload a lower-resolution image or paste the text.",
         )
 
 
+def _validate_image_payload(
+    file_bytes: bytes,
+    mime_type: str,
+) -> tuple[bytes, str]:
+    if not isinstance(file_bytes, (bytes, bytearray, memoryview)):
+        raise UnsupportedFileError(
+            "The file is missing or has an invalid format.",
+            error_code="INVALID_FILE",
+            suggestion="Attach a PNG, JPEG, or WEBP image.",
+        )
+
+    data = bytes(file_bytes)
+    if not data:
+        raise UnsupportedFileError(
+            "The uploaded file is empty.",
+            error_code="EMPTY_FILE",
+            suggestion="Attach a PNG, JPEG, or WEBP image.",
+        )
+
+    normalized_mime = _normalize_mime_type(mime_type)
+    if normalized_mime not in SUPPORTED_IMAGE_TYPES:
+        raise UnsupportedFileError(
+            f"Format '{mime_type or 'unknown'}' is not supported.",
+            error_code="UNSUPPORTED_MIME",
+            suggestion="Only PNG, JPEG, and WEBP are supported.",
+        )
+
+    settings = get_settings()
+    if len(data) > settings.max_image_bytes:
+        limit_mb = settings.max_image_bytes / (1024 * 1024)
+        raise UnsupportedFileError(
+            f"The file is too large (limit {limit_mb:.0f} MB).",
+            error_code="FILE_TOO_LARGE",
+            suggestion="Compress the image or paste the text manually.",
+        )
+
+    if not _magic_bytes_match(data, normalized_mime):
+        raise UnsupportedFileError(
+            "The file content does not match the declared image format.",
+            error_code="MIME_MISMATCH",
+            suggestion="Upload a real PNG, JPEG, or WEBP image.",
+        )
+
+    _verify_image(data)
+    return data, normalized_mime
+
+
 def _run_ocr(file_bytes: bytes, mime_type: str) -> str:
-    """OCR-адаптер. Легко подменяется в тестах и на этапе 2 — на VLM."""
+    """OCR fallback. Kept injectable so tests never require Tesseract."""
     try:
         import pytesseract
-    except ImportError as exc:  # pragma: no cover - зависит от окружения
+    except ImportError as exc:  # pragma: no cover - environment-dependent
         raise OCREngineUnavailableError(
-            "OCR-модуль не установлен.",
-            suggestion="Установите pytesseract и Tesseract OCR или вставьте текст вручную.",
+            "The OCR module is not installed.",
+            suggestion="Install pytesseract and Tesseract OCR, or paste the text manually.",
         ) from exc
 
     try:
         pytesseract.get_tesseract_version()
-    except Exception as exc:  # pragma: no cover - зависит от окружения
+    except Exception as exc:  # pragma: no cover - environment-dependent
         raise OCREngineUnavailableError(
-            "OCR-движок Tesseract не установлен или недоступен.",
+            "The Tesseract OCR engine is not installed or is unavailable.",
             suggestion=(
-                "Установите Tesseract OCR (https://github.com/UB-Mannheim/tesseract/wiki) "
-                "или вставьте текст объявления вручную."
+                "Install Tesseract OCR (https://github.com/UB-Mannheim/tesseract/wiki) "
+                "or paste the listing text manually."
             ),
         ) from exc
 
@@ -460,73 +512,64 @@ def _run_ocr(file_bytes: bytes, mime_type: str) -> str:
             )
     except RuntimeError as exc:
         raise OCRExtractionError(
-            "OCR не успел обработать изображение.",
+            "OCR timed out while processing the image.",
             error_code="OCR_TIMEOUT",
-            suggestion="Попробуйте изображение меньшего размера или вставьте текст вручную.",
+            suggestion="Try a smaller image or paste the text manually.",
         ) from exc
-    except Exception as exc:  # pragma: no cover - зависит от окружения
+    except Exception as exc:  # pragma: no cover - environment-dependent
         raise OCREngineUnavailableError(
-            "OCR-движок не смог обработать изображение.",
+            "The OCR engine could not process the image.",
             suggestion=(
-                "Проверьте установку языковых данных Tesseract "
-                f"({settings.ocr_languages}) или вставьте текст вручную."
+                "Check the Tesseract language data "
+                f"({settings.ocr_languages}) or paste the text manually."
             ),
         ) from exc
 
     return text or ""
 
 
-def extract_text_from_image(file_bytes: bytes, mime_type: str) -> str:
-    """Проверяет файл и распознаёт текст объявления с картинки.
+def extract_text_from_image_detailed(
+    file_bytes: bytes,
+    mime_type: str,
+) -> dict[str, str]:
+    """Validate an image and read its text with the model, then OCR fallback."""
+    data, normalized_mime = _validate_image_payload(file_bytes, mime_type)
 
-    Бросает UnsupportedFileError для неподдерживаемого/битого файла,
-    OCREngineUnavailableError если OCR недоступен, OCRExtractionError если
-    текст не найден. Никаких мок-данных вместо распознанного текста.
-    """
-    if not isinstance(file_bytes, (bytes, bytearray, memoryview)):
-        raise UnsupportedFileError(
-            "Файл не передан или передан в неверном формате.",
-            error_code="INVALID_FILE",
-            suggestion="Прикрепите PNG, JPEG или WEBP.",
-        )
+    vision_error: VisionExtractionError | None = None
+    try:
+        vision_text = extract_text_with_vision(data, normalized_mime).strip()
+    except VisionExtractionError as exc:
+        vision_error = exc
+    else:
+        if len(vision_text) >= 3:
+            return {"text": vision_text, "source": "vision_model"}
 
-    data = bytes(file_bytes)
-    if not data:
-        raise UnsupportedFileError(
-            "Загружен пустой файл.",
-            error_code="EMPTY_FILE",
-            suggestion="Прикрепите PNG, JPEG или WEBP.",
-        )
+    try:
+        ocr_text = _run_ocr(data, normalized_mime).strip()
+    except OCREngineUnavailableError as exc:
+        if vision_error is not None:
+            raise OCREngineUnavailableError(
+                "Neither the vision model nor the OCR engine could read the image.",
+                suggestion=(
+                    "Configure a multimodal VISION_MODEL or install Tesseract OCR, "
+                    "or paste the listing text manually."
+                ),
+            ) from exc
+        raise
 
-    normalized_mime = _normalize_mime_type(mime_type)
-    if normalized_mime not in SUPPORTED_IMAGE_TYPES:
-        raise UnsupportedFileError(
-            f"Формат '{mime_type or 'неизвестен'}' не поддерживается.",
-            error_code="UNSUPPORTED_MIME",
-            suggestion="Поддерживаются только PNG, JPEG и WEBP.",
-        )
-
-    settings = get_settings()
-    if len(data) > settings.max_image_bytes:
-        limit_mb = settings.max_image_bytes / (1024 * 1024)
-        raise UnsupportedFileError(
-            f"Файл слишком большой (лимит {limit_mb:.0f} МБ).",
-            error_code="FILE_TOO_LARGE",
-            suggestion="Сожмите изображение или вставьте текст вручную.",
-        )
-
-    if not _magic_bytes_match(data, normalized_mime):
-        raise UnsupportedFileError(
-            "Содержимое файла не соответствует заявленному формату изображения.",
-            error_code="MIME_MISMATCH",
-            suggestion="Загрузите настоящий PNG, JPEG или WEBP.",
-        )
-
-    _verify_image(data)
-    text = _run_ocr(data, normalized_mime).strip()
-    if len(text) < 3:
+    if len(ocr_text) < 3:
         raise OCRExtractionError(
-            "На изображении не удалось распознать текст.",
-            suggestion="Загрузите более чёткое фото или вставьте текст вручную.",
+            "No text could be recognized in the image.",
+            suggestion="Upload a sharper photo or paste the text manually.",
         )
-    return text
+    return {"text": ocr_text, "source": "ocr"}
+
+
+def extract_text_from_image(file_bytes: bytes, mime_type: str) -> str:
+    """Validate the file and return recognized listing text.
+
+    Raises UnsupportedFileError for unsupported/corrupted files,
+    OCREngineUnavailableError when neither the model nor OCR is available, and
+    OCRExtractionError when no text is found. Never returns mock text.
+    """
+    return extract_text_from_image_detailed(file_bytes, mime_type)["text"]

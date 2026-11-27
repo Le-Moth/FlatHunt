@@ -1,8 +1,8 @@
-"""Независимый Evidence Validator (T2.3).
+"""Independent Evidence Validator (T2.3).
 
-Главный принцип: **No evidence, no fact**. Python, а не модель, решает,
-подтверждена ли цитата исходным текстом. Всё, что не подтверждено, сбрасывается
-в null/unknown и попадает в список предупреждений.
+Core rule: **No evidence, no fact**. Python, not the model, decides whether a
+quote is supported by the original text. Anything unverified is reset to
+null/unknown and recorded in the warnings list.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ def _found(start_idx: int, end_idx: int, match_type: str) -> dict[str, Any]:
 
 
 def _normalize_with_map(text: str) -> tuple[str, list[int]]:
-    """Схлопывает пробелы и запоминает индекс каждого символа в оригинале."""
+    """Collapse whitespace and remember each character's index in the original."""
     chars: list[str] = []
     index_map: list[int] = []
     pending_space_idx: int | None = None
@@ -54,12 +54,12 @@ def _normalize_with_map(text: str) -> tuple[str, list[int]]:
 
 
 def verify_quote_in_text(raw_text: str, quote: str) -> dict[str, Any]:
-    """Проверяет, что цитата действительно есть в исходном тексте.
+    """Check that a quote really exists in the original text.
 
-    Возвращает verified, start_idx, end_idx (end — exclusive) и match_type:
-    exact | normalized | not_found. Сначала ищет точное вхождение без учёта
-    регистра, затем — с нормализацией пробелов/переносов, затем — с допуском
-    HTML-тегов между словами (текст мог быть очищен перед отправкой в Qwen).
+    Returns verified, start_idx, end_idx (end is exclusive) and match_type:
+    exact | normalized | not_found. Tries a case-insensitive exact match first,
+    then a match with normalised whitespace/line breaks, then one that allows
+    HTML tags between words (the text may have been cleaned before Qwen).
     """
     if not isinstance(raw_text, str) or not isinstance(quote, str):
         return _not_found()
@@ -83,7 +83,7 @@ def verify_quote_in_text(raw_text: str, quote: str) -> dict[str, Any]:
             end = index_map[normalized_match.end() - 1] + 1
             return _found(start, end, "normalized")
 
-    # Последний шанс: между словами цитаты могли остаться HTML-теги.
+    # Last resort: HTML tags may remain between the quote's words.
     tokens = candidate.split()
     if tokens:
         pattern = _WHITESPACE_SEPARATOR.join(re.escape(token) for token in tokens)
@@ -125,14 +125,14 @@ def sanitize_and_validate_extraction(
     raw_text: str,
     qwen_json: dict[str, Any],
 ) -> dict[str, Any]:
-    """Проверяет каждую цитату и обнуляет недоказанные утверждения модели.
+    """Check every quote and reset unproven model claims to unknown.
 
-    Вход должен быть уже провалидирован по JSON Schema в call_qwen_api(), но
-    функция защищается от отсутствующих блоков и мусорных типов, чтобы один
-    странный ответ не ронял весь пайплайн.
+    Input should already be schema-validated by call_qwen_api(), but this
+    function guards against missing blocks and junk types so one odd
+    response cannot crash the whole pipeline.
     """
     if not isinstance(qwen_json, dict):
-        raise ValueError("qwen_json должен быть JSON-объектом")
+        raise ValueError("qwen_json must be a JSON object")
 
     source = copy.deepcopy(qwen_json)
     warnings: list[dict[str, Any]] = []
@@ -235,7 +235,7 @@ def sanitize_and_validate_extraction(
         },
     )
 
-    # --- realtor_signals: основная цитата + отдельная проверка каждой фразы ---
+    # --- realtor_signals: main quote plus a separate check for each phrase ---
     realtor = source.get("realtor_signals")
     if not isinstance(realtor, dict):
         realtor = {}
@@ -275,7 +275,7 @@ def sanitize_and_validate_extraction(
     realtor["hidden_agent_phrases"] = verified_phrases
     realtor["verified_phrases"] = phrase_details
 
-    # --- amenities: проверяем каждый фрагмент evidence_list ---
+    # --- amenities: check every evidence_list fragment ---
     amenities = source.get("amenities")
     if not isinstance(amenities, dict):
         amenities = {}
@@ -329,7 +329,7 @@ def sanitize_and_validate_extraction(
                 )
             )
 
-    # --- contradictions: обе цитаты обязаны существовать ---
+    # --- contradictions: both quotes must exist ---
     raw_contradictions = source.get("contradictions")
     if not isinstance(raw_contradictions, list):
         raw_contradictions = []
@@ -356,7 +356,7 @@ def sanitize_and_validate_extraction(
             )
     source["contradictions"] = contradictions
 
-    # --- raw_risks: без цитаты риск не существует ---
+    # --- raw_risks: no quote, no risk ---
     raw_risks = source.get("raw_risks")
     if not isinstance(raw_risks, list):
         raw_risks = []

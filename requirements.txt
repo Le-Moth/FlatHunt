@@ -7,10 +7,10 @@ python-dotenv>=1.0,<2.0
 Pillow>=10.4,<12.0
 pytesseract>=0.3.13,<1.0
 
-# Этап 2: Qwen через OpenAI-совместимый API + строгая JSON Schema
+# Stage 2: Qwen via an OpenAI-compatible API + strict JSON Schema (also used for the vision model)
 openai>=1.50,<3.0
 jsonschema>=4.23,<5.0
 
-# Тесты. На этапе 8 сюда добавятся evaluation-зависимости.
+# Tests. Evaluation dependencies are added in Stage 8.
 httpx>=0.27,<1.0
 pytest>=8.3,<9.0

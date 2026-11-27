@@ -1,7 +1,7 @@
-"""Pydantic-контракты и JSON Schema этапов 1–2.
+"""Pydantic contracts and JSON Schemas for Stages 1-3.
 
-Здесь собраны схемы валидации ввода, загрузки изображений и строгая JSON
-Schema ответа Qwen 3.8 27B (T2.1).
+This module contains input validation, image extraction, the strict Qwen
+extraction schema (T2.1), and the grounded RAG verification schema (T3.2).
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ class ValidateListingRequest(BaseModel):
     raw_text: str = Field(
         ...,
         max_length=50_000,
-        description="Текст объявления ровно в том виде, в котором его вставил пользователь.",
+        description="Listing text exactly as the user pasted it.",
     )
 
 
@@ -40,6 +40,7 @@ class ValidateListingResponse(ListingValidationResult):
 
 class ImageExtractionResponse(BaseModel):
     text: str
+    text_source: Literal["vision_model", "ocr"]
     validation: ListingValidationResult
     normalized: NormalizedListing
 
@@ -59,12 +60,12 @@ class ExtractListingRequest(BaseModel):
     raw_text: str = Field(
         ...,
         max_length=50_000,
-        description="Текст объявления ровно в том виде, в котором его вставил пользователь.",
+        description="Listing text exactly as the user pasted it.",
     )
     market_id: str | None = Field(
         default=None,
         max_length=64,
-        description="Рынок; по умолчанию берётся FLATHUNT_DEFAULT_MARKET.",
+        description="Market ID; defaults to FLATHUNT_DEFAULT_MARKET.",
     )
 
 
@@ -76,12 +77,37 @@ class ExtractListingResponse(BaseModel):
     extraction: dict[str, Any]
 
 
-def get_qwen_extraction_schema() -> dict[str, Any]:
-    """Строгая JSON Schema ответа Qwen 3.8 27B (T2.1).
+class RagCheckRequest(BaseModel):
+    raw_text: str = Field(
+        ...,
+        max_length=50_000,
+        description="Original listing text.",
+    )
+    extracted_json: dict[str, Any] | None = Field(
+        default=None,
+        description="Optional output from /api/listings/extract.",
+    )
+    market_id: str | None = Field(
+        default=None,
+        max_length=64,
+        description="Market ID; defaults to FLATHUNT_DEFAULT_MARKET.",
+    )
 
-    Схема требует все поля явно, даже если значение неизвестно: модель должна
-    вернуть null/unknown, а не пропустить поле. additionalProperties=False
-    не даёт модели добавлять «удобные» поля, которые потом некуда сохранять.
+
+class RagCheckResponse(BaseModel):
+    market_id: str
+    matched_nuances: list[dict[str, Any]]
+    questions_checklist: list[str]
+    disclaimer: str
+
+
+def get_qwen_extraction_schema() -> dict[str, Any]:
+    """Strict JSON Schema for the Qwen 3.8 27B response (T2.1).
+
+    Every field is required even when its value is unknown: the model must
+    return null/unknown rather than omit a field. additionalProperties=False
+    prevents the model from adding convenient fields that have nowhere to be
+    stored.
     """
     nullable_number = {"type": ["number", "null"], "minimum": 0}
     nullable_string = {"type": ["string", "null"]}
@@ -277,5 +303,46 @@ def get_qwen_extraction_schema() -> dict[str, Any]:
                     },
                 },
             },
+        },
+    }
+
+
+def get_rag_verification_schema() -> dict[str, Any]:
+    """Strict JSON Schema for the grounded RAG verification response (T3.2)."""
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["matched_nuances"],
+        "properties": {
+            "matched_nuances": {
+                "type": "array",
+                "maxItems": 10,
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": [
+                        "kb_doc_id",
+                        "status",
+                        "evidence_quote",
+                        "explanation",
+                        "confidence",
+                    ],
+                    "properties": {
+                        "kb_doc_id": {"type": "string", "minLength": 1},
+                        "status": {
+                            "type": "string",
+                            "enum": ["confirmed", "needs_clarification"],
+                        },
+                        "evidence_quote": {"type": ["string", "null"]},
+                        "explanation": {"type": "string", "minLength": 1},
+                        "confidence": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1,
+                        },
+                    },
+                },
+            }
         },
     }

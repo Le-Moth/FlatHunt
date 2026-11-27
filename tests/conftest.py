@@ -14,8 +14,13 @@ from backend.config import clear_market_config_cache, get_settings
 
 
 @pytest.fixture(autouse=True)
-def _reset_app_state():
-    """Каждый тест стартует с чистым кэшем настроек и новым движком БД."""
+def _reset_app_state(monkeypatch):
+    """Each test starts with a clean settings cache and a fresh DB engine.
+
+    The vision model is off by default so tests never call a real API even
+    when a developer's .env holds a live key. Vision tests turn it back on.
+    """
+    monkeypatch.setenv("FLATHUNT_VISION_ENABLED", "false")
     get_settings.cache_clear()
     clear_market_config_cache()
     database.reset_engine()
@@ -26,40 +31,40 @@ def _reset_app_state():
 
 
 VALID_LISTING = (
-    "Сдаётся светлая 2-комнатная квартира в Тбилиси, район Ваке. "
-    "1200 GEL в месяц, коммунальные платежи отдельно, залог 1 месяц. "
-    "Есть балкон, интернет, рядом метро. Без договора, оплата только наличными. "
-    "Комиссия агенту 50% от месячной аренды."
+    "Bright 2-bedroom apartment for rent in Tbilisi, Vake district. "
+    "1200 GEL per month, utilities paid separately, deposit 1 month. "
+    "Balcony, internet, near the metro. No contract, cash only payment. "
+    "Agent fee 50% of monthly rent."
 )
 
 
 def make_valid_extraction() -> dict:
-    """Эталонный ответ Qwen со всеми цитатами, которые есть в VALID_LISTING."""
+    """Reference Qwen response whose quotes all exist in VALID_LISTING."""
     return {
         "rent": {
             "amount": 1200,
             "currency": "GEL",
             "period": "month",
             "status": "confirmed",
-            "evidence": "1200 GEL в месяц",
+            "evidence": "1200 GEL per month",
         },
         "deposit": {
             "amount": 1200,
             "multiplier_months": 1,
             "type": "refundable_deposit",
             "status": "confirmed",
-            "evidence": "залог 1 месяц",
+            "evidence": "deposit 1 month",
         },
         "utilities": {
             "status": "excluded",
             "amount": None,
-            "evidence": "коммунальные платежи отдельно",
+            "evidence": "utilities paid separately",
         },
         "agency_fee": {
             "status": "excluded",
             "amount": 600,
             "percent_of_rent": 50,
-            "evidence": "Комиссия агенту 50% от месячной аренды",
+            "evidence": "Agent fee 50% of monthly rent",
         },
         "advance_payment": {
             "months_required": None,
@@ -71,26 +76,26 @@ def make_valid_extraction() -> dict:
             "min_term_months": None,
             "formal_contract": "no",
             "payment_method": "cash_only",
-            "evidence": "Без договора",
+            "evidence": "No contract",
         },
         "realtor_signals": {
             "listed_by": "owner",
-            "hidden_agent_phrases": ["без договора", "только наличными"],
-            "evidence": "Без договора, оплата только наличными",
+            "hidden_agent_phrases": ["no contract", "cash only"],
+            "evidence": "No contract, cash only payment",
         },
         "amenities": {
             "area_sqm": None,
             "noise_info": None,
             "pets_allowed": None,
-            "evidence_list": ["Есть балкон, интернет", "рядом метро"],
+            "evidence_list": ["Balcony, internet", "near the metro"],
         },
         "contradictions": [],
         "raw_risks": [
             {
                 "type": "no_contract",
                 "severity": "high",
-                "evidence": "Без договора",
-                "explanation": "Нет письменного договора.",
+                "evidence": "No contract",
+                "explanation": "There is no written lease.",
             }
         ],
     }

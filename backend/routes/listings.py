@@ -1,4 +1,4 @@
-"""API этапов 1–2: проверка ввода, OCR и AI-извлечение с проверкой цитат."""
+"""Stage 1-2 API: input validation, photo reading, and evidence-checked extraction."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from backend.services.input_cleaner import (
     OCREngineUnavailableError,
     OCRExtractionError,
     UnsupportedFileError,
-    extract_text_from_image,
+    extract_text_from_image_detailed,
     normalize_listing_text,
     validate_raw_listing,
 )
@@ -34,10 +34,10 @@ router = APIRouter(prefix="/api/listings", tags=["listings"])
 
 @router.post("/validate", response_model=ValidateListingResponse)
 def validate_listing(payload: ValidateListingRequest) -> dict:
-    """Проверяет и нормализует объявление, не создавая запись в БД.
+    """Validate and normalize a listing without writing to the database.
 
-    Возвращает HTTP 200 и для валидного, и для мусорного текста: UI должен
-    показать ошибку конкретной карточки, не сбрасывая остальные (R3.1).
+    Returns HTTP 200 for both valid and unusable text: the UI must show a
+    per-card error without discarding the other listings (R3.1).
     """
     validation = validate_raw_listing(payload.raw_text)
     normalized = normalize_listing_text(payload.raw_text)
@@ -46,13 +46,15 @@ def validate_listing(payload: ValidateListingRequest) -> dict:
 
 @router.post("/extract-image", response_model=ImageExtractionResponse)
 async def extract_image(file: UploadFile = File(...)) -> dict:
-    """Распознаёт текст с PNG/JPEG/WEBP и сразу валидирует его."""
+    """Read text from PNG/JPEG/WEBP with the vision model, then OCR fallback."""
     settings = get_settings()
     data = await file.read(settings.max_image_bytes + 1)
     content_type = file.content_type or ""
 
     try:
-        text = await run_in_threadpool(extract_text_from_image, data, content_type)
+        result = await run_in_threadpool(
+            extract_text_from_image_detailed, data, content_type
+        )
     except UnsupportedFileError as exc:
         raise HTTPException(status_code=415, detail=exc.to_dict()) from exc
     except OCREngineUnavailableError as exc:
@@ -60,17 +62,23 @@ async def extract_image(file: UploadFile = File(...)) -> dict:
     except OCRExtractionError as exc:
         raise HTTPException(status_code=422, detail=exc.to_dict()) from exc
 
+    text = result["text"]
     validation = validate_raw_listing(text)
     normalized = normalize_listing_text(text)
-    return {"text": text, "validation": validation, "normalized": normalized}
+    return {
+        "text": text,
+        "text_source": result["source"],
+        "validation": validation,
+        "normalized": normalized,
+    }
 
 
 @router.post("/extract", response_model=ExtractListingResponse)
 def extract_listing(payload: ExtractListingRequest) -> dict:
-    """Полный пайплайн этапа 2: validate → Qwen → Evidence Validator.
+    """Stage 2 pipeline: validate -> Qwen -> Evidence Validator.
 
-    Stateless-эндпоинт для демонстрации AI-ядра. Сохранение в projects/listings
-    появится на этапе 6, поэтому здесь ничего не пишется в БД.
+    Stateless demo endpoint for the AI core. Persisting to projects/listings
+    arrives in Stage 6, so nothing is written to the database here.
     """
     validation = validate_raw_listing(payload.raw_text)
     if not validation["is_valid"]:
@@ -95,7 +103,7 @@ def extract_listing(payload: ExtractListingRequest) -> dict:
             detail={
                 "error_code": "MARKET_NOT_FOUND",
                 "error_message": str(exc),
-                "suggestion": "Проверьте market_id или добавьте конфиг рынка.",
+                "suggestion": "Check market_id or add a market config.",
             },
         ) from exc
 

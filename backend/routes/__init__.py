@@ -1,1 +1,1 @@
-"""HTTP-маршруты FlatHunt."""
+"""FlatHunt HTTP routes."""

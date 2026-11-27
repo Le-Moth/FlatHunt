@@ -28,7 +28,7 @@ def test_load_valid_market_config():
 
 
 def test_missing_market_raises_value_error():
-    with pytest.raises(ValueError, match="не найден"):
+    with pytest.raises(ValueError, match="was not found"):
         load_market_config("warsaw_pl")
 
 
@@ -37,7 +37,7 @@ def test_missing_market_raises_value_error():
     ["", "../tbilisi_ge", "Tbilisi_ge", "tbilisi-ge", "a", "tbilisi_ge/../../etc"],
 )
 def test_invalid_market_id_is_rejected(market_id: str):
-    with pytest.raises(ValueError, match="Некорректный market_id"):
+    with pytest.raises(ValueError, match="Invalid market_id"):
         load_market_config(market_id)
 
 
@@ -45,7 +45,7 @@ def test_broken_json_raises_value_error(monkeypatch, tmp_path):
     monkeypatch.setattr("backend.config.MARKETS_DIR", tmp_path)
     (tmp_path / "broken.json").write_text("{oops", encoding="utf-8")
 
-    with pytest.raises(ValueError, match="некорректный JSON"):
+    with pytest.raises(ValueError, match="invalid JSON"):
         load_market_config("broken")
 
 
@@ -78,7 +78,7 @@ def test_declared_market_id_must_match(monkeypatch, tmp_path):
     }
     (tmp_path / "copy_paste.json").write_text(json.dumps(data), encoding="utf-8")
 
-    with pytest.raises(ValueError, match="другой market_id"):
+    with pytest.raises(ValueError, match="different market_id"):
         load_market_config("copy_paste")
 
 

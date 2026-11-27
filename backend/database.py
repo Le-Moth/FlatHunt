@@ -1,7 +1,7 @@
-"""Инициализация SQLite и сессии SQLAlchemy.
+"""SQLite initialisation and SQLAlchemy sessions.
 
-Движок создаётся лениво, чтобы тесты могли подменить FLATHUNT_DATABASE_URL
-до первого подключения. Для SQLite включены foreign_keys и WAL.
+The engine is created lazily so tests can override FLATHUNT_DATABASE_URL
+before the first connection. SQLite runs with foreign_keys and WAL enabled.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from backend.config import get_settings
 
 
 class Base(DeclarativeBase):
-    """Базовый класс всех ORM-моделей."""
+    """Base class for all ORM models."""
 
     pass
 
@@ -46,8 +46,8 @@ def _create_engine() -> Engine:
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False}
         if ":memory:" in url or url in ("sqlite://", "sqlite+pysqlite://"):
-            # Одно in-memory соединение на всё приложение, иначе каждая
-            # сессия видела бы пустую БД.
+            # One shared in-memory connection for the whole app; otherwise
+            # every session would see an empty database.
             kwargs["poolclass"] = StaticPool
 
     return create_engine(url, **kwargs)
@@ -73,21 +73,21 @@ def get_session_factory() -> sessionmaker[Session]:
 
 
 def init_db() -> None:
-    """Создаёт таблицы. Для хакатона достаточно create_all без Alembic."""
-    from backend import models  # noqa: F401  (регистрация моделей в metadata)
+    """Create tables. create_all without Alembic is enough for a hackathon."""
+    from backend import models  # noqa: F401  (registers models in metadata)
 
     Base.metadata.create_all(bind=get_engine())
 
 
 def get_db() -> Generator[Session, None, None]:
-    """FastAPI-зависимость: сессия на запрос с гарантированным закрытием."""
+    """FastAPI dependency: one session per request, always closed."""
     factory = get_session_factory()
     with factory() as session:
         yield session
 
 
 def reset_engine() -> None:
-    """Сбрасывает движок и фабрику сессий (используется в тестах)."""
+    """Reset the engine and session factory (used by tests)."""
     global _engine, _session_factory
     if _engine is not None:
         _engine.dispose()

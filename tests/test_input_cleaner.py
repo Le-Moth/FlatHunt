@@ -15,6 +15,14 @@ from backend.services.input_cleaner import (
     validate_raw_listing,
 )
 
+VALID_EN = (
+    "Bright 2-bedroom apartment for rent in Tbilisi, Vake district. "
+    "1200 GEL per month, utilities paid separately, deposit 1 month. "
+    "Balcony, internet, near the metro."
+)
+
+# Russian-language sample: used only to check that Russian listings are still
+# recognised (many Tbilisi listings are in Russian). The UI itself is English.
 VALID_RU = (
     "Сдаётся светлая 2-комнатная квартира в Тбилиси, район Ваке. "
     "1200 GEL в месяц, коммунальные платежи отдельно, залог 1 месяц. "
@@ -42,7 +50,7 @@ def test_whitespace_only_is_rejected():
 
 
 def test_ten_characters_with_keyword_is_too_short():
-    result = validate_raw_listing("Квартира")
+    result = validate_raw_listing("Apartment")
     assert result["is_valid"] is False
     assert result["error_code"] == "TOO_SHORT"
 
@@ -54,7 +62,7 @@ def test_random_garbage_is_unusable():
 
 
 def test_valid_listing_passes():
-    result = validate_raw_listing(VALID_RU)
+    result = validate_raw_listing(VALID_EN)
     assert result == {
         "is_valid": True,
         "error_code": None,
@@ -64,7 +72,7 @@ def test_valid_listing_passes():
 
 
 def test_truncated_listing_without_price_is_rejected():
-    result = validate_raw_listing("Сдаётся квартира возле метро в центре")
+    result = validate_raw_listing("Apartment for rent near the metro in the centre")
     assert result["is_valid"] is False
     assert result["error_code"] == "TRUNCATED_TEXT"
 
@@ -96,7 +104,7 @@ def test_language_detection(text: str, expected_language: str):
 
 def test_normalization_strips_html_and_scripts_but_keeps_original():
     raw = (
-        "<p>Сдаётся&nbsp;квартира</p>\r\n\r\n\r\n"
+        "<p>Apartment&nbsp;for rent</p>\r\n\r\n\r\n"
         "<script>alert('x')</script><b>1200 GEL</b>"
     )
 
@@ -106,18 +114,18 @@ def test_normalization_strips_html_and_scripts_but_keeps_original():
     cleaned = result["cleaned_text"]
     assert "<" not in cleaned
     assert "alert" not in cleaned
-    assert "Сдаётся квартира" in cleaned
+    assert "Apartment for rent" in cleaned
     assert "1200 GEL" in cleaned
     assert "\n\n\n" not in cleaned
 
 
 def test_normalization_removes_invisible_characters():
-    raw = "Сдаётся\u200b квартира\u00ad, 1200\u2060 GEL в месяц."
+    raw = "Apartment\u200b for rent\u00ad, 1200\u2060 GEL per month."
     cleaned = normalize_listing_text(raw)["cleaned_text"]
 
     for char in ("\u200b", "\u00ad", "\u2060"):
         assert char not in cleaned
-    assert "Сдаётся квартира, 1200 GEL в месяц." in cleaned
+    assert "Apartment for rent, 1200 GEL per month." in cleaned
 
 
 def test_normalize_requires_string():
@@ -178,18 +186,18 @@ def test_valid_png_returns_ocr_text(monkeypatch):
     monkeypatch.setattr(
         input_cleaner,
         "_run_ocr",
-        lambda _data, _mime: f"  {VALID_RU}  ",
+        lambda _data, _mime: f"  {VALID_EN}  ",
     )
 
-    assert extract_text_from_image(_png_bytes(), "image/png") == VALID_RU
+    assert extract_text_from_image(_png_bytes(), "image/png") == VALID_EN
 
 
 def test_valid_jpeg_returns_ocr_text(monkeypatch):
     buffer = io.BytesIO()
     Image.new("RGB", (12, 12), "white").save(buffer, format="JPEG")
-    monkeypatch.setattr(input_cleaner, "_run_ocr", lambda _data, _mime: VALID_RU)
+    monkeypatch.setattr(input_cleaner, "_run_ocr", lambda _data, _mime: VALID_EN)
 
-    assert extract_text_from_image(buffer.getvalue(), "image/jpeg") == VALID_RU
+    assert extract_text_from_image(buffer.getvalue(), "image/jpeg") == VALID_EN
 
 
 def test_valid_png_without_recognized_text(monkeypatch):

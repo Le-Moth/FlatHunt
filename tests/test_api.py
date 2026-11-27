@@ -14,10 +14,10 @@ from backend.services.qwen_extractor import (
 )
 from conftest import VALID_LISTING, make_valid_extraction
 
-VALID_RU = (
-    "Сдаётся светлая 2-комнатная квартира в Тбилиси, район Ваке. "
-    "1200 GEL в месяц, коммунальные платежи отдельно, залог 1 месяц. "
-    "Есть балкон, интернет, рядом метро."
+VALID_EN = (
+    "Bright 2-bedroom apartment for rent in Tbilisi, Vake district. "
+    "1200 GEL per month, utilities paid separately, deposit 1 month. "
+    "Balcony, internet, near the metro."
 )
 
 
@@ -46,7 +46,7 @@ def test_health_reports_ok(client: TestClient):
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["stage"] == 2
+    assert body["stage"] == 3
     assert body["database"] == "ok"
     assert body["market"] == "ok"
     assert body["default_market"] == "tbilisi_ge"
@@ -63,14 +63,14 @@ def test_market_config_endpoint(client: TestClient):
 
 
 def test_validate_valid_listing(client: TestClient):
-    response = client.post("/api/listings/validate", json={"raw_text": VALID_RU})
+    response = client.post("/api/listings/validate", json={"raw_text": VALID_EN})
 
     assert response.status_code == 200
     body = response.json()
     assert body["is_valid"] is True
     assert body["error_code"] is None
-    assert body["normalized"]["original_text"] == VALID_RU
-    assert body["normalized"]["detected_language"] == "ru"
+    assert body["normalized"]["original_text"] == VALID_EN
+    assert body["normalized"]["detected_language"] == "en"
     assert "1200 GEL" in body["normalized"]["cleaned_text"]
 
 
@@ -95,7 +95,7 @@ def test_validate_empty_text_returns_structured_error(client: TestClient):
 
 
 def test_validate_rejects_too_long_text(client: TestClient):
-    response = client.post("/api/listings/validate", json={"raw_text": "а" * 50_001})
+    response = client.post("/api/listings/validate", json={"raw_text": "a" * 50_001})
     assert response.status_code == 422
 
 
@@ -122,7 +122,7 @@ def test_extract_image_rejects_disguised_zip(client: TestClient):
 def test_extract_image_success(client: TestClient, monkeypatch):
     monkeypatch.setattr(
         "backend.services.input_cleaner._run_ocr",
-        lambda _data, _mime: VALID_RU,
+        lambda _data, _mime: VALID_EN,
     )
 
     response = client.post(
@@ -132,9 +132,10 @@ def test_extract_image_success(client: TestClient, monkeypatch):
 
     assert response.status_code == 200
     body = response.json()
-    assert body["text"] == VALID_RU
+    assert body["text"] == VALID_EN
+    assert body["text_source"] == "ocr"
     assert body["validation"]["is_valid"] is True
-    assert body["normalized"]["detected_language"] == "ru"
+    assert body["normalized"]["detected_language"] == "en"
 
 
 def test_extract_runs_qwen_and_evidence_validator(client: TestClient, monkeypatch):
@@ -162,7 +163,7 @@ def test_extract_drops_hallucinated_amount(client: TestClient, monkeypatch):
         "currency": "USD",
         "period": "month",
         "status": "confirmed",
-        "evidence": "999 USD в месяц",
+        "evidence": "999 USD per month",
     }
     monkeypatch.setattr(
         "backend.routes.listings.call_qwen_api", lambda _messages, **_kwargs: extraction
@@ -205,7 +206,7 @@ def test_extract_returns_404_for_unknown_market(client: TestClient):
 
 def test_extract_returns_503_when_ai_is_unavailable(client: TestClient, monkeypatch):
     def boom(_messages, **_kwargs):
-        raise AIServiceUnavailableError("Qwen недоступен после 3 попыток.")
+        raise AIServiceUnavailableError("Qwen is unavailable after 3 attempts.")
 
     monkeypatch.setattr("backend.routes.listings.call_qwen_api", boom)
 
@@ -219,7 +220,7 @@ def test_extract_returns_503_when_ai_is_unavailable(client: TestClient, monkeypa
 
 def test_extract_returns_502_on_schema_violation(client: TestClient, monkeypatch):
     def boom(_messages, **_kwargs):
-        raise AIInvalidSchemaError("Ответ Qwen не соответствует JSON Schema.")
+        raise AIInvalidSchemaError("Qwen response does not match the JSON Schema.")
 
     monkeypatch.setattr("backend.routes.listings.call_qwen_api", boom)
 

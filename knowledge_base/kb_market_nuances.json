@@ -1,0 +1,344 @@
+[
+  {
+    "doc_id": "NUANCE_NO_CONTRACT_01",
+    "market_id": "tbilisi_ge",
+    "category": "mentality_contract",
+    "title": "Refusal to sign a formal lease",
+    "trigger_patterns": [
+      "no contract",
+      "without a contract",
+      "no written contract",
+      "verbal agreement",
+      "handshake deal",
+      "без договора",
+      "на словах",
+      "без регистрации",
+      "ხელშეკრულების გარეშე"
+    ],
+    "risk_severity": "high",
+    "mentality_context": "Some landlords avoid a formal lease to reduce reported income, keep the ability to raise the rent, or ask the tenant to leave earlier than agreed.",
+    "financial_or_life_impact": "Without a contract it is hard to prove that a deposit was paid, lock the rent for the agreed term, or obtain documents for registration or a residence permit.",
+    "questions_to_ask": [
+      "Are you willing to sign at least a simple written lease stating the deposit amount and notice period?",
+      "Will you provide a receipt or bank transfer confirmation for every payment?"
+    ],
+    "disclaimer": "This describes a common market practice and everyday risks, not legal advice."
+  },
+  {
+    "doc_id": "NUANCE_LAST_MONTH_VS_DEPOSIT_02",
+    "market_id": "tbilisi_ge",
+    "category": "deposit",
+    "title": "Last month's rent instead of a refundable deposit",
+    "trigger_patterns": [
+      "last month instead of deposit",
+      "first and last month",
+      "last month payment",
+      "pay first and last month",
+      "оплата за первый и последний месяц",
+      "последний месяц вместо залога",
+      "ბოლო თვე"
+    ],
+    "risk_severity": "medium",
+    "mentality_context": "Landlords often ask for the first and last month upfront and treat the second payment as the final month's rent rather than a refundable deposit.",
+    "financial_or_life_impact": "The tenant may lose the ability to recover the second payment if they leave early, and the move-in cost is higher than a normal one-month deposit.",
+    "questions_to_ask": [
+      "Is the second payment a refundable deposit or the last month's rent?",
+      "Under what conditions would it be returned or offset?"
+    ],
+    "disclaimer": "This describes a common market practice and everyday risks, not legal advice."
+  },
+  {
+    "doc_id": "NUANCE_DOUBLE_DEPOSIT_03",
+    "market_id": "tbilisi_ge",
+    "category": "deposit",
+    "title": "Two or more months of deposit without clear return terms",
+    "trigger_patterns": [
+      "two month deposit",
+      "2 month deposit",
+      "deposit negotiable",
+      "deposit by agreement",
+      "депозит 2 месяца",
+      "депозит по договорённости",
+      "ორი თვის დეპოზიტი"
+    ],
+    "risk_severity": "high",
+    "mentality_context": "A deposit above the typical one month is sometimes requested from foreigners or tenants without local guarantors, often without written return conditions.",
+    "financial_or_life_impact": "A large upfront payment increases the amount at risk if the landlord disputes the condition of the flat or delays the return.",
+    "questions_to_ask": [
+      "Why is the deposit higher than the usual one month?",
+      "What exactly may be deducted from it, and when will the balance be returned?"
+    ],
+    "disclaimer": "This describes a common market practice and everyday risks, not legal advice."
+  },
+  {
+    "doc_id": "NUANCE_REALTOR_HIDDEN_FEE_04",
+    "market_id": "tbilisi_ge",
+    "category": "realtor_fees",
+    "title": "Hidden or double realtor commission",
+    "trigger_patterns": [
+      "agent fee",
+      "realtor commission",
+      "agency commission",
+      "commission 50%",
+      "commission 100%",
+      "комиссия агенту",
+      "комиссия риелтора",
+      "სააგენტო კომისია"
+    ],
+    "risk_severity": "high",
+    "mentality_context": "A listing may look like it comes from the owner, while an agent later asks for 50-100% of the monthly rent, sometimes from both the tenant and the landlord.",
+    "financial_or_life_impact": "The true move-in cost can rise by one full month's rent or more, and the fee may appear only after the tenant has already invested time in viewings.",
+    "questions_to_ask": [
+      "Is any agency or realtor fee payable by the tenant?",
+      "What is the exact amount, who receives it, and when is it due?"
+    ],
+    "disclaimer": "This describes a common market practice and everyday risks, not legal advice."
+  },
+  {
+    "doc_id": "NUANCE_REALTOR_FAKE_OWNER_05",
+    "market_id": "tbilisi_ge",
+    "category": "realtor_fees",
+    "title": "An agent posing as the owner",
+    "trigger_patterns": [
+      "direct from owner",
+      "no commission",
+      "owner is renting",
+      "прямо от собственника",
+      "без комиссии",
+      "პირდაპირ მესაკუთრე"
+    ],
+    "risk_severity": "medium",
+    "mentality_context": "Some agents advertise as owners to attract calls, then present themselves as the manager or a family member and add a fee later.",
+    "financial_or_life_impact": "The tenant may pay an unexpected commission or negotiate with someone who cannot actually make decisions about the property.",
+    "questions_to_ask": [
+      "Are you the registered owner of the flat?",
+      "Can you show ownership documents and an ID before any payment?"
+    ],
+    "disclaimer": "This describes a common market practice and everyday risks, not legal advice."
+  },
+  {
+    "doc_id": "NUANCE_INFO_AGENCY_SCAM_06",
+    "market_id": "tbilisi_ge",
+    "category": "scam",
+    "title": "Payment for viewing or access to a listing database",
+    "trigger_patterns": [
+      "pay for viewing",
+      "viewing fee",
+      "access to database",
+      "prepayment for viewing",
+      "показы по предоплате",
+      "оплата за просмотр",
+      "ბაზაზე წვდომა"
+    ],
+    "risk_severity": "high",
+    "mentality_context": "Information agencies may charge a fee before showing an address or a flat, then provide outdated or unrelated listings.",
+    "financial_or_life_impact": "The tenant can lose the prepayment and receive no suitable property; the fee is usually not refundable.",
+    "questions_to_ask": [
+      "Is any payment required before I see the actual flat?",
+      "Will the fee be refunded if the flat does not exist or does not match the listing?"
+    ],
+    "disclaimer": "This describes a common market practice and everyday risks, not legal advice."
+  },
+  {
+    "doc_id": "NUANCE_CASH_ONLY_07",
+    "market_id": "tbilisi_ge",
+    "category": "payment",
+    "title": "Cash-only payments without a receipt",
+    "trigger_patterns": [
+      "cash only",
+      "only cash",
+      "no receipt",
+      "наличными",
+      "только наличные",
+      "без расписки",
+      "მხოლოდ ნაღდი"
+    ],
+    "risk_severity": "high",
+    "mentality_context": "Some landlords insist on cash to avoid taxes or bank records, and may refuse to provide a receipt.",
+    "financial_or_life_impact": "Without a receipt or bank record it is difficult to prove payments, recover a deposit, or demonstrate a stable address for administrative purposes.",
+    "questions_to_ask": [
+      "Can I pay by bank transfer or receive a signed receipt for each cash payment?",
+      "Will the payment history be reflected in the lease?"
+    ],
+    "disclaimer": "This describes a common market practice and everyday risks, not legal advice."
+  },
+  {
+    "doc_id": "NUANCE_UTILITIES_OLD_DEBT_08",
+    "market_id": "tbilisi_ge",
+    "category": "utilities",
+    "title": "Meter readings and old utility debt are not documented",
+    "trigger_patterns": [
+      "utilities by meter",
+      "meter readings",
+      "communal debt",
+      "коммуналка по счётчикам",
+      "показания счётчиков",
+      "ძველი დავალიანება"
+    ],
+    "risk_severity": "medium",
+    "mentality_context": "Utility bills may be based on meters, but the starting readings and any previous debt are often not written into the handover document.",
+    "financial_or_life_impact": "The tenant may be asked to pay for consumption or debt from before move-in, especially when the landlord controls the account.",
+    "questions_to_ask": [
+      "Can we record the meter readings on the move-in date and attach them to the lease?",
+      "Can you show that the utility account has no outstanding debt?"
+    ],
+    "disclaimer": "This describes a common market practice and everyday risks, not legal advice."
+  },
+  {
+    "doc_id": "NUANCE_SEASONAL_PRICE_HIKE_09",
+    "market_id": "tbilisi_ge",
+    "category": "pricing",
+    "title": "Seasonal rent increase without a fixed price",
+    "trigger_patterns": [
+      "summer price",
+      "seasonal price",
+      "high season",
+      "price may change",
+      "летняя цена",
+      "сезонное повышение",
+      "სეზონური ფასი"
+    ],
+    "risk_severity": "medium",
+    "mentality_context": "Short-term demand during the tourist season can lead landlords to raise the rent or ask a long-term tenant to leave for more profitable short stays.",
+    "financial_or_life_impact": "A tenant on an open-ended or verbal agreement may face an unexpected increase or forced move during the most expensive season.",
+    "questions_to_ask": [
+      "Is the rent fixed for the full lease term?",
+      "How much notice is required before any future increase?"
+    ],
+    "disclaimer": "This describes a common market practice and everyday risks, not legal advice."
+  },
+  {
+    "doc_id": "NUANCE_EARLY_EXIT_FORFEIT_10",
+    "market_id": "tbilisi_ge",
+    "category": "contract_penalties",
+    "title": "Deposit forfeited on early exit",
+    "trigger_patterns": [
+      "early exit",
+      "leave before 6 months",
+      "leave before 12 months",
+      "deposit forfeited",
+      "выезд раньше",
+      "залог сгорает",
+      "ადრე გასვლა"
+    ],
+    "risk_severity": "high",
+    "mentality_context": "Some leases state that the deposit or the last month's payment is forfeited if the tenant leaves before six or twelve months.",
+    "financial_or_life_impact": "A change of job, visa status, or family situation can cost the tenant a full deposit or more.",
+    "questions_to_ask": [
+      "What happens if I need to leave before the minimum term?",
+      "Is there a notice period or a replacement-tenant option instead of forfeiting the deposit?"
+    ],
+    "disclaimer": "This describes a common market practice and everyday risks, not legal advice."
+  },
+  {
+    "doc_id": "NUANCE_ADVANCE_3_6_MONTHS_11",
+    "market_id": "tbilisi_ge",
+    "category": "payment",
+    "title": "Three to six months of rent required upfront",
+    "trigger_patterns": [
+      "3 months upfront",
+      "6 months upfront",
+      "three months in advance",
+      "six months in advance",
+      "предоплата за 3 месяца",
+      "предоплата за 6 месяцев",
+      "წინასწარ გადახდა"
+    ],
+    "risk_severity": "high",
+    "mentality_context": "Landlords may ask foreigners or tenants without local documents to pay several months in advance as security.",
+    "financial_or_life_impact": "A large prepayment concentrates risk: if the landlord disappears, disputes the condition of the flat, or asks the tenant to leave, recovering the money is difficult.",
+    "questions_to_ask": [
+      "Can the advance be reduced and documented in the lease?",
+      "Which months does the prepayment cover, and how is an early exit refunded?"
+    ],
+    "disclaimer": "This describes a common market practice and everyday risks, not legal advice."
+  },
+  {
+    "doc_id": "NUANCE_BAIT_AND_SWITCH_12",
+    "market_id": "tbilisi_ge",
+    "category": "scam",
+    "title": "Bait-and-switch listing",
+    "trigger_patterns": [
+      "call us and we will find similar",
+      "similar apartment available",
+      "price too low",
+      "звоните подберём похожее",
+      "аномально низкая цена",
+      "მსგავსი ბინა"
+    ],
+    "risk_severity": "high",
+    "mentality_context": "An unusually cheap listing with a vague address may be used to collect calls, then the agent says the flat is gone and offers a more expensive alternative.",
+    "financial_or_life_impact": "The tenant wastes time and may pay a fee for a property that was never actually available.",
+    "questions_to_ask": [
+      "Is the exact flat in the photos still available at this price?",
+      "Can I see the address and the flat before paying anything?"
+    ],
+    "disclaimer": "This describes a common market practice and everyday risks, not legal advice."
+  },
+  {
+    "doc_id": "GLOBAL_DEPOSIT_RECEIPT_13",
+    "market_id": "global",
+    "category": "deposit",
+    "title": "Deposit paid without a receipt",
+    "trigger_patterns": [
+      "deposit without receipt",
+      "no receipt for deposit",
+      "cash deposit",
+      "залог без расписки",
+      "депозит без расписки",
+      "დეპოზიტი ქვითრის გარეშე"
+    ],
+    "risk_severity": "high",
+    "mentality_context": "A deposit is often handed over in cash at move-in, before any document confirms the amount or the return conditions.",
+    "financial_or_life_impact": "Without written proof the tenant may be unable to recover the deposit or prove how much was paid.",
+    "questions_to_ask": [
+      "Will the deposit amount and return conditions be written into the lease?",
+      "Will you sign a receipt for the deposit on the day of payment?"
+    ],
+    "disclaimer": "This describes a common market practice and everyday risks, not legal advice."
+  },
+  {
+    "doc_id": "GLOBAL_PRICE_FIXATION_14",
+    "market_id": "global",
+    "category": "pricing",
+    "title": "Rent can be changed during the tenancy",
+    "trigger_patterns": [
+      "price may change",
+      "rent may increase",
+      "rent can be raised",
+      "цена может измениться",
+      "аренду могут поднять",
+      "ფასი შეიძლება შეიცვალოს"
+    ],
+    "risk_severity": "medium",
+    "mentality_context": "An open-ended or verbal agreement may allow the landlord to propose a new price whenever the market or their expenses change.",
+    "financial_or_life_impact": "The tenant cannot plan a budget and may be forced to move if the increase is unaffordable.",
+    "questions_to_ask": [
+      "Is the rent fixed for a defined term?",
+      "What notice and negotiation process applies to any increase?"
+    ],
+    "disclaimer": "This describes a common market practice and everyday risks, not legal advice."
+  },
+  {
+    "doc_id": "GLOBAL_EMERGENCY_EXIT_15",
+    "market_id": "global",
+    "category": "mentality_contract",
+    "title": "Landlord can ask the tenant to leave at short notice",
+    "trigger_patterns": [
+      "ask to leave anytime",
+      "terminate anytime",
+      "evict with short notice",
+      "попросить съехать",
+      "расторгнуть в любой момент",
+      "გამოსახლება"
+    ],
+    "risk_severity": "high",
+    "mentality_context": "Without a fixed term and notice clause, a landlord may treat the arrangement as flexible only for themselves, not for the tenant.",
+    "financial_or_life_impact": "An unexpected move creates relocation costs, lost time, and possible double rent.",
+    "questions_to_ask": [
+      "What notice period applies if either side wants to end the tenancy?",
+      "Is the minimum term and notice period written in the lease?"
+    ],
+    "disclaimer": "This describes a common market practice and everyday risks, not legal advice."
+  }
+]

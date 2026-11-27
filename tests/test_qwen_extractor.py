@@ -19,7 +19,7 @@ from conftest import make_valid_extraction
 
 MARKET_CONFIG = {
     "market_id": "tbilisi_ge",
-    "city": "Тбилиси",
+    "city": "Tbilisi",
     "currency": "GEL",
     "default_deposit_months": 1,
     "typical_agency_fee_pct": 50,
@@ -43,7 +43,7 @@ def _completion(content: str):
 
 
 def test_build_extraction_prompt_has_system_and_user_messages():
-    messages = build_extraction_prompt("Квартира 1200 GEL в месяц", MARKET_CONFIG)
+    messages = build_extraction_prompt("Apartment 1200 GEL per month", MARKET_CONFIG)
 
     assert len(messages) == 2
     assert messages[0]["role"] == "system"
@@ -51,30 +51,30 @@ def test_build_extraction_prompt_has_system_and_user_messages():
 
 
 def test_system_prompt_contains_all_hard_rules():
-    system = build_extraction_prompt("Квартира 1200 GEL", MARKET_CONFIG)[0]["content"]
+    system = build_extraction_prompt("Apartment 1200 GEL", MARKET_CONFIG)[0]["content"]
 
     for phrase in (
         "Evidence-first",
         "No evidence, no fact",
         "Unknown != 0",
         "status=\"conflict\"",
-        "Никаких юридических вердиктов",
-        "без договора",
-        "только наличные",
-        "комиссия агента",
-        "показы по предоплате",
+        "No legal verdicts",
+        "no contract",
+        "cash only",
+        "agent fee",
+        "paid viewings",
     ):
         assert phrase in system
 
 
 def test_user_prompt_contains_market_and_listing():
-    messages = build_extraction_prompt("Уникальный текст объявления", MARKET_CONFIG)
+    messages = build_extraction_prompt("Unique listing text", MARKET_CONFIG)
     user = messages[1]["content"]
 
     assert "tbilisi_ge" in user
     assert "GEL" in user
-    assert "50% от месячной аренды" in user
-    assert "Уникальный текст объявления" in user
+    assert "50% of monthly rent" in user
+    assert "Unique listing text" in user
     assert "<<<LISTING_START>>>" in user
     assert "JSON Schema" in user
 
@@ -87,7 +87,7 @@ def test_build_extraction_prompt_rejects_empty_text(text):
 
 def test_build_extraction_prompt_rejects_non_dict_config():
     with pytest.raises(ValueError):
-        build_extraction_prompt("Квартира", [])  # type: ignore[arg-type]
+        build_extraction_prompt("Apartment", [])  # type: ignore[arg-type]
 
 
 def test_call_qwen_api_uses_temperature_zero_and_json_mode(monkeypatch):
@@ -124,7 +124,7 @@ def test_call_qwen_api_strips_markdown_fence(monkeypatch):
 
 
 def test_call_qwen_api_extracts_json_from_chatter(monkeypatch):
-    payload = "Вот результат:\n" + json.dumps(make_valid_extraction(), ensure_ascii=False)
+    payload = "Here is the result:\n" + json.dumps(make_valid_extraction(), ensure_ascii=False)
     monkeypatch.setattr(
         qwen_extractor, "_request_completion", lambda *_args, **_kwargs: payload
     )
@@ -134,7 +134,7 @@ def test_call_qwen_api_extracts_json_from_chatter(monkeypatch):
 
 def test_call_qwen_api_rejects_invalid_json(monkeypatch):
     monkeypatch.setattr(
-        qwen_extractor, "_request_completion", lambda *_args, **_kwargs: "не json"
+        qwen_extractor, "_request_completion", lambda *_args, **_kwargs: "not json"
     )
 
     with pytest.raises(AIInvalidJSONError):

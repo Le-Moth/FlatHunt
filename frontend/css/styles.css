@@ -981,3 +981,22 @@ textarea:focus {
     transition: none;
   }
 }
+
+/* ---------- Stage 3: RAG panel and photo source note ---------- */
+.rag-questions {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 0.35rem;
+  line-height: 1.45;
+}
+
+.source-note {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+#rag-panel {
+  margin-top: 1rem;
+}

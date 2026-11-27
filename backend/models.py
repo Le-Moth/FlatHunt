@@ -1,7 +1,7 @@
-"""SQLAlchemy-модели FlatHunt (этап 1: каркас БД).
+"""FlatHunt SQLAlchemy models (Stage 1: database skeleton).
 
-Поля соответствуют схеме из ТЗ, раздел 2. Сырой текст объявления хранится
-неизменным — это обязательное условие для Evidence Engine на этапе 2.
+Fields follow the spec, section 2. The raw listing text is stored
+unchanged: the Stage 2 Evidence Engine depends on it.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ def _default_weights() -> dict[str, float]:
 
 
 class Project(Base):
-    """Сессия сравнения пользователя."""
+    """A user's comparison session."""
 
     __tablename__ = "projects"
 
@@ -56,7 +56,7 @@ class Project(Base):
 
 
 class UserPoint(Base):
-    """Личная точка назначения: работа, университет, спортзал."""
+    """A personal destination: work, university, gym."""
 
     __tablename__ = "user_points"
 
@@ -78,7 +78,7 @@ class UserPoint(Base):
 
 
 class Listing(Base):
-    """Исходное объявление. raw_text неизменяем после сохранения."""
+    """Source listing. raw_text is immutable once saved."""
 
     __tablename__ = "listings"
 
@@ -114,7 +114,7 @@ class Listing(Base):
 
 
 class ExtractedField(Base):
-    """Поле объявления с цитатой, координатами и ручной проверкой."""
+    """Listing field with quote, offsets, and manual verification."""
 
     __tablename__ = "extracted_fields"
     __table_args__ = (
@@ -140,7 +140,7 @@ class ExtractedField(Base):
 
 
 class RiskFlag(Base):
-    """Единый реестр красных флагов (Red Flag Radar)."""
+    """Unified red-flag registry (Red Flag Radar)."""
 
     __tablename__ = "risk_flags"
 
@@ -169,7 +169,7 @@ class RiskFlag(Base):
 
 
 class CostSnapshot(Base):
-    """Кэш последнего детерминированного расчёта и рейтингов."""
+    """Cache of the latest deterministic cost and ranking calculation."""
 
     __tablename__ = "cost_snapshots"
 

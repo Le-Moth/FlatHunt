@@ -1,49 +1,57 @@
-# FlatHunt — этапы 1–2
+# FlatHunt - Stages 1–3
 
-**FlatHunt — Your True Cost of Renting.** AI-аудитор арендных объявлений, который
-считает реальную стоимость жилья, а не только цену из заголовка.
+**FlatHunt - Your True Cost of Renting.** An AI auditor for rental listings that
+works out the real cost of a home, not just the price in the headline.
 
-В репозитории реализованы **этапы 1 и 2 из ТЗ**:
+This repository implements **Stages 1, 2 and 3 of the spec**:
 
-- этап 1 — каркас сайта, SQLite-схема и защита входных данных;
-- этап 2 — Qwen 3.8 27B, строгая JSON Schema и независимый Evidence Validator.
+- Stage 1 - site skeleton, SQLite schema, and input protection;
+- Stage 2 - Qwen 3.8 27B, a strict JSON Schema, and the independent Evidence Validator;
+- Stage 3 - grounded RAG over local realtor practices and landlord mentality,
+  available as an internal service and as the standalone REST API
+  `POST /api/rag/check-nuances`.
 
-RAG, True Cost Engine, рейтинги и полный фронтенд появятся на следующих этапах.
-Здесь нет мок-ответов, которые имитировали бы их работу.
+Listing **photos and screenshots are read by a multimodal (vision) model first**;
+Tesseract OCR is only a fallback. Swap in a stronger vision model later by
+changing `VISION_MODEL` - no code changes needed.
+
+The True Cost Engine, rankings, and the full comparison UI arrive in later stages.
+There are no mock responses pretending to be them.
 
 ---
 
-## Что реализовано
+## What is implemented
 
-| Подзадача | Файл | Статус |
+| Subtask | File | Status |
 |---|---|---|
-| **T1.1** — конфиг одного рынка `load_market_config()` | `backend/config.py`, `knowledge_base/markets/tbilisi_ge.json` | ✅ |
-| **T1.2** — `validate_raw_listing()` | `backend/services/input_cleaner.py` | ✅ |
-| **T1.2** — `normalize_listing_text()` | `backend/services/input_cleaner.py` | ✅ |
-| **T1.2** — `extract_text_from_image()` | `backend/services/input_cleaner.py` | ✅ |
-| **T2.1** — `get_qwen_extraction_schema()` | `backend/schemas.py` | ✅ |
-| **T2.2** — `build_extraction_prompt()` | `backend/services/qwen_extractor.py` | ✅ |
-| **T2.2** — `call_qwen_api()` с retry и таймаутом | `backend/services/qwen_extractor.py` | ✅ |
-| **T2.3** — `verify_quote_in_text()` | `backend/services/evidence_validator.py` | ✅ |
-| **T2.3** — `sanitize_and_validate_extraction()` | `backend/services/evidence_validator.py` | ✅ |
-| **R3.1** — структурированные ошибки ввода | `backend/routes/listings.py` | ✅ |
-| **R3.2** — `503`/`502` без мок-данных и удаления объявлений | `backend/routes/listings.py` | ✅ |
-| Каркас БД: 6 таблиц из раздела 2 ТЗ | `backend/models.py`, `backend/database.py` | ✅ |
-| FastAPI + статика + демо-страница этапа 2 | `backend/app.py`, `frontend/` | ✅ |
-| Тесты | `tests/` | ✅ 98 passed |
+| **T1.1** - single-market config `load_market_config()` | `backend/config.py`, `knowledge_base/markets/tbilisi_ge.json` | ✅ |
+| **T1.2** - `validate_raw_listing()`, `normalize_listing_text()` | `backend/services/input_cleaner.py` | ✅ |
+| **T1.2** - `extract_text_from_image()` (vision model → OCR fallback) | `backend/services/input_cleaner.py`, `backend/services/vision_extractor.py` | ✅ |
+| **T2.1** - `get_qwen_extraction_schema()` | `backend/schemas.py` | ✅ |
+| **T2.2** - `build_extraction_prompt()`, `call_qwen_api()` with retry and timeout | `backend/services/qwen_extractor.py` | ✅ |
+| **T2.3** - `verify_quote_in_text()`, `sanitize_and_validate_extraction()` | `backend/services/evidence_validator.py` | ✅ |
+| **T3.1** - knowledge base: 12 required cards + 3 global cards | `knowledge_base/kb_market_nuances.json` | ✅ |
+| **T3.2** - `load_knowledge_base()` | `backend/services/market_rag.py` | ✅ |
+| **T3.2** - `retrieve_relevant_nuances()` (BM25 + triggers + structural signals) | `backend/services/market_rag.py` | ✅ |
+| **T3.2** - `verify_nuances_with_qwen_rag()` + deterministic fallback | `backend/services/market_rag.py` | ✅ |
+| **T3.3** - `POST /api/rag/check-nuances` | `backend/routes/rag.py` | ✅ |
+| **R3.1** - structured input errors | `backend/routes/listings.py` | ✅ |
+| **R3.2** - `503`/`502` without mock data; RAG falls back to rules | `backend/routes/*.py` | ✅ |
+| Database skeleton: the 6 tables from spec section 2 | `backend/models.py`, `backend/database.py` | ✅ |
+| FastAPI + static demo page (English UI) | `backend/app.py`, `frontend/` | ✅ |
+| Tests | `tests/` | ✅ 142 passed |
 
-### Чего здесь сознательно нет
+### Deliberately not here yet
 
-- RAG по риелторским схемам (этап 3);
-- True Cost Engine и маршрутов (этап 4);
-- Red Flag Radar, Deal Score, Data Confidence (этап 5);
-- полного REST API проектов и сравнения (этап 6);
-- scatter-графика, слайдеров и таблицы (этап 7);
-- evaluation suite на 100 объявлениях (этап 8).
+- True Cost Engine and commute routes (Stage 4);
+- Red Flag Radar, Deal Score, Data Confidence (Stage 5);
+- full project and comparison REST API (Stage 6);
+- scatter chart, sliders, and comparison table (Stage 7);
+- evaluation suite on 100 listings (Stage 8).
 
 ---
 
-## Структура
+## Structure
 
 ```
 flathunt/
@@ -51,37 +59,44 @@ flathunt/
 ├── requirements.txt
 ├── README.md
 ├── backend/
-│   ├── app.py                      # FastAPI, health, markets, статика
-│   ├── config.py                   # настройки + load_market_config() (T1.1)
-│   ├── database.py                 # SQLite, сессии, PRAGMA foreign_keys/WAL
+│   ├── app.py                      # FastAPI, health, markets, static files
+│   ├── config.py                   # settings + load_market_config() (T1.1)
+│   ├── database.py                 # SQLite, sessions, PRAGMA foreign_keys/WAL
 │   ├── models.py                   # Project, UserPoint, Listing, ExtractedField,
 │   │                               # RiskFlag, CostSnapshot
-│   ├── schemas.py                  # Pydantic-контракты + JSON Schema Qwen (T2.1)
+│   ├── schemas.py                  # Pydantic contracts + JSON Schemas (T2.1, T3.2)
 │   ├── routes/
-│   │   └── listings.py             # validate, extract-image, extract
+│   │   ├── listings.py             # validate, extract-image, extract
+│   │   └── rag.py                  # POST /api/rag/check-nuances (T3.3)
 │   └── services/
-│       ├── input_cleaner.py        # T1.2 + OCR-адаптер
-│       ├── qwen_extractor.py       # T2.2: промпт, вызов, retry, JSON Schema
-│       └── evidence_validator.py   # T2.3: проверка цитат и обнуление галлюцинаций
+│       ├── input_cleaner.py        # T1.2: validation, cleaning, photo pipeline
+│       ├── vision_extractor.py     # photo → text through the vision model
+│       ├── qwen_extractor.py       # T2.2: prompt, call, retry, JSON Schema
+│       ├── evidence_validator.py   # T2.3: quote checks, dropping hallucinations
+│       └── market_rag.py           # T3.2: grounded RAG engine
 ├── knowledge_base/
+│   ├── kb_market_nuances.json      # T3.1: 15 local-nuance cards
 │   └── markets/
-│       └── tbilisi_ge.json         # единственный поддерживаемый рынок
+│       └── tbilisi_ge.json         # the only supported market
 ├── frontend/
-│   ├── index.html                  # проверка текста + AI-аудит
+│   ├── index.html                  # text check, AI audit, RAG panel, photo upload
 │   └── css/styles.css
 └── tests/
     ├── test_config.py
     ├── test_input_cleaner.py
+    ├── test_vision_extractor.py
     ├── test_database.py
     ├── test_schemas.py
     ├── test_qwen_extractor.py
     ├── test_evidence_validator.py
+    ├── test_market_rag.py
+    ├── test_rag_api.py
     └── test_api.py
 ```
 
 ---
 
-## Быстрый старт (Windows)
+## Quick start (Windows)
 
 ```powershell
 cd flathunt
@@ -89,40 +104,54 @@ python -m venv .venv
 .\.venv\Scripts\activate
 pip install -r requirements.txt
 copy .env.example .env
-# Откройте .env и заполните QWEN_API_KEY
+# Open .env and fill in QWEN_API_KEY
 uvicorn backend.app:app --reload --port 8000
 ```
 
-Для Groq используется OpenAI-совместимый endpoint:
+Groq is used through its OpenAI-compatible endpoint:
 
 ```dotenv
-QWEN_API_KEY=ваш_ключ
+QWEN_API_KEY=your_key
 QWEN_BASE_URL=https://api.groq.com/openai/v1
 QWEN_MODEL=qwen/qwen3.8-27b
 QWEN_TIMEOUT_SEC=25
 QWEN_MAX_RETRIES=2
 ```
 
-Можно использовать `GROQ_API_KEY` вместо `QWEN_API_KEY`. Реальный `.env`
-исключён из git.
+`GROQ_API_KEY` works instead of `QWEN_API_KEY`. The real `.env` is excluded from git.
 
-Открыть:
+### Photos (vision model)
 
-- сайт — <http://127.0.0.1:8000/>
-- Swagger — <http://127.0.0.1:8000/docs>
-- health — <http://127.0.0.1:8000/api/health>
+Photos go to the model in `VISION_MODEL`. If the `VISION_*` values are empty,
+the Qwen key, URL, and model are reused. If your Qwen model is text-only, point
+`VISION_MODEL` (and, if needed, `VISION_BASE_URL` / `VISION_API_KEY`) at any
+OpenAI-compatible model that accepts images:
 
-При первом старте в корне `flathunt/` создаётся `flathunt.db` (путь можно
-переопределить через `FLATHUNT_DATABASE_URL`).
+```dotenv
+FLATHUNT_VISION_ENABLED=true
+VISION_MODEL=your-multimodal-model
+VISION_TIMEOUT_SEC=60
+VISION_MAX_RETRIES=1
+```
 
-### Тесты
+Open:
+
+- site - <http://127.0.0.1:8000/>
+- Swagger - <http://127.0.0.1:8000/docs>
+- health - <http://127.0.0.1:8000/api/health>
+
+On first start `flathunt.db` is created in the `flathunt/` root (override with
+`FLATHUNT_DATABASE_URL`).
+
+### Tests
 
 ```powershell
 python -m pytest -q
 ```
 
-Ожидаемый результат: `98 passed`. Тесты не ходят в сеть: вызов Qwen
-подменяется моками.
+Expected result: `142 passed`. Tests never touch the network: Qwen and the
+vision model are replaced by fakes, and the vision model is switched off by
+default in tests so a real key in `.env` is never used.
 
 ---
 
@@ -130,14 +159,14 @@ python -m pytest -q
 
 ### `GET /api/health`
 
-Проверяет API, реальное подключение к SQLite и загрузку конфига рынка.
-Если что-то сломано — возвращает `503` и `status="degraded"`, а не врёт `ok`.
+Checks the API, a real SQLite connection, and the market config. If anything is
+broken it returns `503` and `status="degraded"` instead of claiming `ok`.
 
 ```json
 {
   "status": "ok",
-  "stage": 2,
-  "version": "0.2.0",
+  "stage": 3,
+  "version": "0.3.0",
   "default_market": "tbilisi_ge",
   "database": "ok",
   "market": "ok",
@@ -148,16 +177,16 @@ python -m pytest -q
 
 ### `GET /api/markets/{market_id}`
 
-Публичный просмотр конфига. Для неизвестного рынка — `404`.
+Public view of a market config. Unknown market → `404`.
 
 ### `POST /api/listings/validate`
 
-Всегда возвращает `200` со структурным результатом: UI должен показать ошибку
-конкретной карточки, не сбрасывая остальные (R3.1).
+Always returns `200` with a structured result: the UI must show the error for
+one card without discarding the others (R3.1).
 
 ```powershell
 $body = @{
-  raw_text = "Сдаётся квартира в Тбилиси, 1200 GEL в месяц, залог 1 месяц, коммуналка отдельно."
+  raw_text = "Apartment for rent in Tbilisi, 1200 GEL per month, deposit 1 month, utilities separate."
 } | ConvertTo-Json
 Invoke-RestMethod -Method Post `
   -Uri http://127.0.0.1:8000/api/listings/validate `
@@ -165,30 +194,14 @@ Invoke-RestMethod -Method Post `
   -Body $body
 ```
 
-Валидный ответ:
-
-```json
-{
-  "is_valid": true,
-  "error_code": null,
-  "error_message": null,
-  "suggestion": null,
-  "normalized": {
-    "original_text": "Сдаётся квартира...",
-    "cleaned_text": "Сдаётся квартира...",
-    "detected_language": "ru"
-  }
-}
-```
-
-Невалидный ответ:
+Invalid example:
 
 ```json
 {
   "is_valid": false,
   "error_code": "UNUSABLE_CONTENT",
-  "error_message": "В тексте нет ни ключевых слов аренды, ни цены...",
-  "suggestion": "Добавьте описание квартиры, цену и условия аренды.",
+  "error_message": "The text has neither rental keywords nor a price with a currency or payment period.",
+  "suggestion": "Add an apartment description, price, and rental terms.",
   "normalized": {
     "original_text": "asdfghjkl 12345 !!!",
     "cleaned_text": "asdfghjkl 12345 !!!",
@@ -199,162 +212,152 @@ Invoke-RestMethod -Method Post `
 
 ### `POST /api/listings/extract-image`
 
-`multipart/form-data`, поле `file`. Принимает только PNG/JPEG/WEBP.
+`multipart/form-data`, field `file`. Accepts PNG/JPEG/WEBP only. The file is
+checked (MIME, magic bytes, size, integrity) **before** it is sent anywhere,
+then read by the vision model; OCR runs only if the model is unavailable.
+`text_source` tells the UI which one was used (`vision_model` or `ocr`).
 
-| Ситуация | HTTP | `error_code` |
+| Situation | HTTP | `error_code` |
 |---|---|---|
 | `.txt`, `.zip`, `.exe` | `415` | `UNSUPPORTED_MIME` |
-| подмена расширения/магических байтов | `415` | `MIME_MISMATCH` |
-| битое изображение | `415` | `CORRUPTED_IMAGE` |
-| слишком большой файл | `415` | `FILE_TOO_LARGE` |
-| Tesseract не установлен | `503` | `OCR_UNAVAILABLE` |
-| текст не распознан | `422` | `OCR_NO_TEXT` |
-
-Успешный ответ содержит `text`, `validation` и `normalized`.
+| spoofed extension / magic bytes | `415` | `MIME_MISMATCH` |
+| corrupted image | `415` | `CORRUPTED_IMAGE` |
+| file too large | `415` | `FILE_TOO_LARGE` |
+| neither the vision model nor Tesseract available | `503` | `OCR_UNAVAILABLE` |
+| no text found | `422` | `OCR_NO_TEXT` |
 
 ### `POST /api/listings/extract`
 
-Полный пайплайн этапа 2: **validate → Qwen → Evidence Validator**.
-Эндпоинт stateless: в БД ничего не пишет, сохранение появится на этапе 6.
+Stage 2 pipeline: **validate → Qwen → Evidence Validator**. Stateless: nothing
+is written to the database yet (persistence arrives in Stage 6).
+
+If the model invents an amount or a quote, the field is reset, `status` becomes
+`unknown`, and `warnings` gets an `unverified_ai_claim_dropped` entry.
+
+| Situation | HTTP | `error_code` |
+|---|---|---|
+| garbage / empty text | `422` | code from `validate_raw_listing` |
+| unknown market | `404` | `MARKET_NOT_FOUND` |
+| Qwen unavailable after retries | `503` | `AI_SERVICE_UNAVAILABLE` |
+| response breaks the schema | `502` | `AI_INVALID_SCHEMA` |
+| response is not JSON | `502` | `AI_INVALID_JSON` |
+
+### `POST /api/rag/check-nuances` (Stage 3)
+
+Standalone grounded-RAG check. Can be demonstrated to judges on its own through
+Swagger `/docs`.
+
+Request: `{"raw_text": str, "extracted_json": dict | null, "market_id": str | null}`
 
 ```powershell
 $body = @{
-  raw_text = @"
-Сдаётся 2-комнатная квартира в Тбилиси, 1200 GEL в месяц.
-Коммунальные платежи отдельно, залог 1 месяц. Без договора, только наличными.
-Комиссия агенту 50% от месячной аренды.
-"@
+  raw_text = "Cozy 1-bedroom in Saburtalo, 900 GEL per month. Pay first and last month before moving in, no contract."
 } | ConvertTo-Json
 Invoke-RestMethod -Method Post `
-  -Uri http://127.0.0.1:8000/api/listings/extract `
+  -Uri http://127.0.0.1:8000/api/rag/check-nuances `
   -ContentType "application/json" `
   -Body $body
 ```
 
-Упрощённый ответ:
+Simplified response:
 
 ```json
 {
   "market_id": "tbilisi_ge",
-  "model": "qwen/qwen3.8-27b",
-  "validation": {"is_valid": true},
-  "normalized": {"detected_language": "ru"},
-  "extraction": {
-    "rent": {
-      "amount": 1200,
-      "currency": "GEL",
-      "period": "month",
+  "matched_nuances": [
+    {
+      "kb_doc_id": "NUANCE_NO_CONTRACT_01",
+      "title": "Refusal to sign a formal lease",
+      "severity": "high",
+      "evidence_quote": "no contract",
+      "evidence_verified": true,
+      "evidence_start_idx": 91,
+      "evidence_end_idx": 102,
       "status": "confirmed",
-      "evidence": "1200 GEL в месяц",
-      "quote_verified": true,
-      "quote_start_idx": 53,
-      "quote_end_idx": 70,
-      "quote_match_type": "exact"
-    },
-    "warnings": [],
-    "evidence_summary": {
-      "checked_quotes": 8,
-      "verified_quotes": 8,
-      "dropped_claims": 0
+      "source": "qwen_rag",
+      "questions_to_ask": ["Are you willing to sign at least a simple written lease..."]
     }
-  }
+  ],
+  "questions_checklist": ["Are you willing to sign at least a simple written lease..."],
+  "disclaimer": "This describes common market practices and everyday risks. It is not legal advice..."
 }
 ```
 
-Если модель выдумала сумму или цитату, поле обнуляется, `status` становится
-`unknown`, а в `warnings` появляется запись `unverified_ai_claim_dropped`.
+How it works:
 
-| Ситуация | HTTP | `error_code` |
+1. **Retrieval** (deterministic): BM25 over card titles, triggers and context,
+   plus exact trigger matches, plus **structural signals** from the extraction
+   JSON (for example `deposit.type == "last_month_payment"` raises
+   `NUANCE_LAST_MONTH_VS_DEPOSIT_02`; an agent with an unstated fee raises
+   `NUANCE_REALTOR_HIDDEN_FEE_04`). Cards below the `0.25` threshold are dropped.
+   When matches are close, high-severity cards are ranked first.
+2. **Grounded verification**: Qwen sees only the listing and the retrieved
+   cards. It cannot add a card that was not retrieved. Every `evidence_quote`
+   goes through `verify_quote_in_text()`; an invented quote drops the nuance.
+   A critical omission (agent but no fee) returns `needs_clarification` with no quote.
+3. **Fallback (R3.2)**: if Qwen is down, exact trigger matches and structural
+   rules still return results, labelled `source="rag_rule_fallback"`.
+
+| Situation | HTTP | `error_code` |
 |---|---|---|
-| мусорный/пустой текст | `422` | код из `validate_raw_listing` |
-| неизвестный рынок | `404` | `MARKET_NOT_FOUND` |
-| Qwen недоступен после retry | `503` | `AI_SERVICE_UNAVAILABLE` |
-| ответ не соответствует схеме | `502` | `AI_INVALID_SCHEMA` |
-| ответ вообще не JSON | `502` | `AI_INVALID_JSON` |
+| garbage / empty text | `422` | code from `validate_raw_listing` |
+| unknown market | `404` | `MARKET_NOT_FOUND` |
+| broken knowledge base file | `500` | `RAG_KB_ERROR` |
+| Qwen unavailable | `200` | none: rule-based fallback results |
 
 ---
 
-## Коды ошибок валидации
+## Validation error codes
 
-| Код | Когда срабатывает |
+| Code | When |
 |---|---|
-| `EMPTY_TEXT` | пустая строка / только пробелы / не строка |
-| `UNUSABLE_CONTENT` | мусор, нет ключевых слов аренды и нет цены с валютой/периодом |
-| `TOO_SHORT` | после очистки меньше 30 символов |
-| `TRUNCATED_TEXT` | меньше 60 символов, нет цены, нет завершающей пунктуации |
+| `EMPTY_TEXT` | empty string / whitespace only / not a string |
+| `UNUSABLE_CONTENT` | garbage: no rental keywords and no price with currency/period |
+| `TOO_SHORT` | fewer than 30 characters after cleaning |
+| `TRUNCATED_TEXT` | under 60 characters, no price, no closing punctuation |
 
-`asdfghjkl 12345 !!!` намеренно даёт `UNUSABLE_CONTENT`, а не `TOO_SHORT`:
-проверка «мусорности» идёт раньше проверки длины, как в примере ТЗ.
-
----
-
-## Ключевые решения
-
-1. **Один рынок — один конфиг.** `load_market_config("warsaw_pl")` бросает
-   `ValueError`, а не подставляет Тбилиси. ID рынка проверяется регуляркой,
-   поэтому `../../etc/passwd` не может выйти за пределы `knowledge_base/markets`.
-2. **`original_text` неприкосновенен.** Очистка возвращает копию, а исходная
-   строка сохраняется байт-в-байт — именно по ней Evidence Validator ищет
-   цитаты и возвращает координаты `[start_idx, end_idx]`.
-3. **No evidence, no fact — на уровне Python.** Модель может ошибиться, но
-   `sanitize_and_validate_extraction()` независимо проверяет каждую цитату.
-   Нет цитаты — нет факта: значение `null`, `status="unknown"`, предупреждение.
-4. **`unknown ≠ 0`.** Если коммуналка, комиссия или депозит не указаны, код не
-   подставляет ноль. Это критично для будущего True Cost Engine.
-5. **Retry только для временных сбоев.** `timeout`, обрыв сети, `408/409/425/429`
-   и `5xx` повторяются с backoff `1s`, `2s`; `401/403` не повторяются.
-   При исчерпании попыток — `AIServiceUnavailableError`, без мок-данных.
-6. **Строгая схема.** `additionalProperties=false`, все поля обязательны,
-   `temperature=0.0`, `response_format={"type": "json_object"}`. Ответ вне схемы
-   не попадает в приложение.
-7. **Промпт-инъекции.** Текст объявления передаётся как недоверенные данные
-   между маркерами `<<<LISTING_START>>>` / `<<<LISTING_END>>>`; system-промпт
-   прямо запрещает выполнять инструкции из текста.
-8. **OCR не подменяется мок-текстом.** Если Tesseract недоступен, API вернёт
-   `503 OCR_UNAVAILABLE` с инструкцией.
-9. **Детерминизм.** Определение языка сделано эвристикой по алфавитам, а не
-   вероятностной моделью: одинаковый текст всегда даёт одинаковый результат
-   (важно для R2.3).
-10. **SQLite настроен по-взрослому.** `foreign_keys=ON`, WAL, каскадное удаление,
-    уникальность `(listing_id, field_name)` и `cost_snapshots.listing_id`.
+`asdfghjkl 12345 !!!` deliberately gives `UNUSABLE_CONTENT`, not `TOO_SHORT`:
+the garbage check runs before the length check, as in the spec example.
 
 ---
 
-## Известные ограничения
+## Key decisions
 
-- Поддерживается только `tbilisi_ge`; валюта — GEL. Новый рынок добавляется
-  отдельным JSON-файлом без изменения кода.
-- Для AI-аудита нужен `QWEN_API_KEY`. Без ключа текстовый ввод и OCR работают,
-  а `/api/listings/extract` возвращает понятную `503`.
-- Evidence Validator проверяет **наличие цитаты**, а не арифметику модели:
-  если цитата реальна, но модель неверно посчитала сумму, это будет поймано
-  на этапе evaluation и True Cost Engine.
-- OCR требует установленного [Tesseract](https://github.com/UB-Mannheim/tesseract/wiki)
-  и языковых данных (`FLATHUNT_OCR_LANGS`, по умолчанию `eng+rus`).
-- Нет авторизации, rate limiting и миграций Alembic: это хакатонный прототип.
-- RAG-модуль (этап 3) будет описывать рыночные практики и бытовые риски, но
-  **не заменяет юридическую консультацию**.
+1. **One market, one config.** `load_market_config("warsaw_pl")` raises
+   `ValueError` instead of substituting Tbilisi. Market IDs are checked with a
+   regex, so `../../etc/passwd` cannot escape `knowledge_base/markets`.
+2. **`original_text` is untouchable.** Cleaning returns a copy; the original is
+   kept byte for byte so the Evidence Validator can return exact
+   `[start_idx, end_idx]` offsets.
+3. **No evidence, no fact - enforced in Python.** The model can be wrong, but
+   `sanitize_and_validate_extraction()` and the RAG verifier check every quote
+   independently.
+4. **`unknown ≠ 0`.** Missing utilities, fees, or deposits are never replaced by zero.
+5. **Retry only for transient failures.** Timeouts, network drops,
+   `408/409/425/429` and `5xx` are retried with `1s`, `2s` backoff; `401/403`
+   are not. After the last attempt: a clear error, never mock data.
+6. **Strict schemas.** `additionalProperties=false`, all fields required,
+   `temperature=0.0`, JSON mode.
+7. **Prompt injection.** Listing text and photos are treated as untrusted data;
+   the system prompts forbid following instructions found inside them.
+8. **Photos through the model, no fake text.** An empty model answer is an
+   error, not invented content. Rejected files never reach the model.
+9. **Determinism (R2.3).** Language detection is an alphabet heuristic; RAG
+   retrieval is fully deterministic with a stable tie-break by `doc_id`.
+10. **Multilingual listings, English UI.** The interface is English. The
+    knowledge base and input checks keep Russian, Georgian and Polish keywords
+    so listings in those languages are still understood.
 
 ---
 
-## Что проверяет тестовый набор
+## Known limitations (A3.2)
 
-- загрузка валидного/несуществующего/битого конфига рынка и защита от
-  path traversal;
-- пустой текст, 10 символов, мусор, обрезанное и валидное объявление;
-- сохранность `original_text`, удаление HTML/скриптов/невидимых символов;
-- определение `ru/en/ka/pl/mixed`;
-- отказ для `.txt`, замаскированного `.zip`, битого PNG, пустого и слишком
-  большого файла;
-- успешный OCR-путь через подменяемый адаптер;
-- JSON Schema: эталонный ответ, отсутствие `evidence`, неверный enum;
-- промпт: system-правила, рынок, валюта, недоверенный текст;
-- Qwen: `temperature=0.0`, JSON mode, markdown-обёртка, вырезание JSON,
-  невалидный JSON, нарушение схемы;
-- retry: `503`, `Timeout`, восстановление после сбоя, отсутствие retry на `401`;
-- Evidence Validator: точная цитата, перенос строки, HTML-теги, галлюцинация,
-  обнуление суммы/статуса, фильтрация рисков и противоречий;
-- API: `/extract` успешно, галлюцинация обнуляется, мусор не доходит до Qwen,
-  `404` для рынка, `503` при недоступном AI, `502` при нарушении схемы;
-- персистентность всех шести таблиц и каскадное удаление;
-- health, конфиг рынка, валидация, загрузка изображения, статика и Swagger.
+- Only `tbilisi_ge` is supported; currency GEL. A new market is one JSON file.
+- The AI audit needs `QWEN_API_KEY`. Without a key, text checks and the RAG
+  fallback still work and `/api/listings/extract` returns a clear `503`.
+- Photo reading needs a model that accepts images, or Tesseract as a fallback.
+- The Evidence Validator checks that a quote **exists**, not the model's
+  arithmetic; that is covered by the Stage 8 evaluation and the True Cost Engine.
+- **The RAG module describes common market practices and everyday risks. It is
+  not legal advice and does not replace a lawyer.**
+- No authentication, rate limiting, or Alembic migrations: this is a hackathon prototype.

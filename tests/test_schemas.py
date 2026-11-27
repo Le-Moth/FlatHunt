@@ -54,8 +54,8 @@ def test_schema_rejects_zero_as_unknown_placeholder(valid_extraction):
         "evidence": None,
     }
 
-    # Схема допускает 0 как число, но sanitizer обязан убрать его при
-    # отсутствии evidence. Здесь проверяем, что схема не мешает это сделать.
+    # The schema allows 0 as a number, but the sanitizer must drop it when
+    # evidence is missing. Here we only check the schema does not block that.
     jsonschema.validate(valid_extraction, get_qwen_extraction_schema())
 
 

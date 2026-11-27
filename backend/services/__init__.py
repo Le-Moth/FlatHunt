@@ -1,1 +1,1 @@
-"""Сервисы FlatHunt."""
+"""FlatHunt services."""
