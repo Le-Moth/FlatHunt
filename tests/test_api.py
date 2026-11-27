@@ -46,7 +46,7 @@ def test_health_reports_ok(client: TestClient):
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["stage"] == 5
+    assert body["stage"] == 6
     assert body["database"] == "ok"
     assert body["market"] == "ok"
     assert body["default_market"] == "tbilisi_ge"

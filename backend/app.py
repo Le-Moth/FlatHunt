@@ -1,10 +1,10 @@
-"""FastAPI entry point: Stage 1-5 API and the static demo site."""
+"""FastAPI entry point: Stage 1-6 API and the static demo site."""
 
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -14,12 +14,15 @@ from backend.config import FRONTEND_DIR, get_settings, load_market_config
 from backend.database import get_engine, init_db
 from backend.routes.compare import router as compare_router
 from backend.routes.cost import router as cost_router
+from backend.routes.listings import project_router as project_listings_router
 from backend.routes.listings import router as listings_router
+from backend.routes.projects import router as projects_router
 from backend.routes.rag import router as rag_router
 from backend.schemas import HealthResponse
+from backend.services.project_service import ProjectError
 
-APP_VERSION = "0.5.0"
-STAGE = 5
+APP_VERSION = "0.6.0"
+STAGE = 6
 
 
 @asynccontextmanager
@@ -38,7 +41,8 @@ app = FastAPI(
         "Evidence Validator (R3.2). "
         "Stage 3: grounded RAG over local rental-market nuances (T3.1-T3.3). "
         "Stage 4: commute metrics and the deterministic True Cost Engine (T4.1-T4.2). "
-        "Stage 5: Red Flag Radar, Data Confidence and Deal Score ranking (T5.1-T5.2)."
+        "Stage 5: Red Flag Radar, Data Confidence and Deal Score ranking (T5.1-T5.2). "
+        "Stage 6: saved comparison projects and the full REST API."
     ),
     lifespan=lifespan,
 )
@@ -55,6 +59,13 @@ app.include_router(listings_router)
 app.include_router(rag_router)
 app.include_router(cost_router)
 app.include_router(compare_router)
+app.include_router(projects_router)
+app.include_router(project_listings_router)
+
+
+@app.exception_handler(ProjectError)
+async def _project_error(_request: Request, exc: ProjectError) -> JSONResponse:
+    return JSONResponse(status_code=exc.status, content={"detail": exc.to_dict()})
 
 
 @app.get("/api/health", response_model=HealthResponse, tags=["system"])

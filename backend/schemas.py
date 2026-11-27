@@ -436,3 +436,42 @@ class RankResponse(BaseModel):
     weights: dict[str, float]
     ranking: list[dict[str, Any]]
     rank_change_explanation: str | None
+
+
+# ---------------------------------------------------------------- Stage 6
+
+
+class ProjectCreateRequest(BaseModel):
+    name: str | None = Field(default=None, max_length=120)
+    market_id: str | None = Field(default=None, max_length=64)
+    budget_monthly: float = Field(default=0.0, ge=0)
+    hour_value: float = Field(default=0.0, ge=0, description="What one hour of your time is worth.")
+    weights: PriorityWeights = Field(default_factory=PriorityWeights)
+
+
+class PointsRequest(BaseModel):
+    points: list[UserPointInput] = Field(default_factory=list, max_length=10)
+
+
+class ListingInput(BaseModel):
+    raw_text: str = Field(..., max_length=50_000)
+    title: str | None = Field(default=None, max_length=120)
+    address: str | None = Field(default=None, max_length=300)
+
+
+class ListingsBatchRequest(BaseModel):
+    listings: list[ListingInput] = Field(..., min_length=1, max_length=6)
+
+
+class FieldUpdateRequest(BaseModel):
+    field_name: str = Field(..., max_length=32, description="address, rent, deposit, utilities, agency_fee, advance_payment, contract_terms or amenities")
+    value: dict[str, Any] = Field(..., description='For example {"amount": 90} for utilities, or {"address": "..."}')
+
+
+class RiskResolveRequest(BaseModel):
+    is_resolved: bool | None = Field(default=None, description="Omit to toggle.")
+
+
+class RecalculateRequest(BaseModel):
+    weights: PriorityWeights
+    changed_slider: Literal["price", "commute", "quietness", "flexibility", "space"] | None = None

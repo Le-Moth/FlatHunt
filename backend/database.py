@@ -72,11 +72,44 @@ def get_session_factory() -> sessionmaker[Session]:
     return _session_factory
 
 
+def _add_missing_columns(engine: Engine) -> list[str]:
+    """Add new nullable columns to tables that already exist (SQLite only).
+
+    create_all() never changes an existing table, so a flathunt.db created by
+    an earlier stage would miss columns added later. Only nullable columns are
+    added, which SQLite supports with a plain ALTER TABLE ADD COLUMN.
+    """
+    if engine.dialect.name != "sqlite":
+        return []
+    added: list[str] = []
+    with engine.begin() as connection:
+        for table in Base.metadata.sorted_tables:
+            rows = connection.exec_driver_sql(f'PRAGMA table_info("{table.name}")').fetchall()
+            existing = {row[1] for row in rows}
+            if not existing:
+                continue
+            for column in table.columns:
+                if column.name in existing or not column.nullable:
+                    continue
+                ddl_type = column.type.compile(dialect=engine.dialect)
+                connection.exec_driver_sql(
+                    f'ALTER TABLE "{table.name}" ADD COLUMN "{column.name}" {ddl_type}'
+                )
+                added.append(f"{table.name}.{column.name}")
+    return added
+
+
 def init_db() -> None:
-    """Create tables. create_all without Alembic is enough for a hackathon."""
+    """Create tables and add columns introduced by later stages.
+
+    create_all plus a tiny additive migration is enough for a hackathon;
+    nothing is ever dropped or rewritten.
+    """
     from backend import models  # noqa: F401  (registers models in metadata)
 
-    Base.metadata.create_all(bind=get_engine())
+    engine = get_engine()
+    Base.metadata.create_all(bind=engine)
+    _add_missing_columns(engine)
 
 
 def get_db() -> Generator[Session, None, None]:

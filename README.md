@@ -1,9 +1,9 @@
-# FlatHunt - Stages 1–5
+# FlatHunt - Stages 1–6
 
 **FlatHunt - Your True Cost of Renting.** An AI auditor for rental listings that
 works out the real cost of a home, not just the price in the headline.
 
-This repository implements **Stages 1–5 of the spec**:
+This repository implements **Stages 1–6 of the spec**:
 
 - Stage 1 - site skeleton, SQLite schema, and input protection;
 - Stage 2 - Qwen 3.8 27B, a strict JSON Schema, and the independent Evidence Validator;
@@ -13,13 +13,15 @@ This repository implements **Stages 1–5 of the spec**:
 - Stage 4 - commute metrics and the deterministic True Cost Engine
   (monthly, move-in, first-year, time and economic cost);
 - Stage 5 - Red Flag Radar (6 categories), Data Confidence, Deal Score ranking,
-  and plain-English explanations of ranking changes.
+  and plain-English explanations of ranking changes;
+- Stage 6 - saved comparison projects (3–6 listings) and the full REST API:
+  add, analyse, correct, resolve risks, re-rank with sliders.
 
 Listing **photos and screenshots are read by a multimodal (vision) model first**;
 Tesseract OCR is only a fallback. Swap in a stronger vision model later by
 changing `VISION_MODEL` - no code changes needed.
 
-Saved projects and the full comparison UI (chart, sliders, table) arrive in Stages 6–7.
+The comparison UI (chart, sliders, table) arrives in Stage 7.
 There are no mock responses pretending to be them.
 
 ---
@@ -45,15 +47,17 @@ There are no mock responses pretending to be them.
 | **T5.1** - `build_red_flag_radar()` | `backend/services/red_flag_radar.py` | ✅ |
 | **T5.2** - `normalize_weights()`, `calculate_data_confidence()`, `calculate_deal_scores()`, `generate_rank_change_explanation()` | `backend/services/scoring_engine.py` | ✅ |
 | Stage 5 endpoints `POST /api/radar/build`, `POST /api/compare/rank` | `backend/routes/compare.py` | ✅ |
+| **Stage 6** - project REST API (8 routes from the spec table + photo upload, delete) | `backend/routes/projects.py`, `listings.py`, `compare.py` | ✅ |
+| **Stage 6** - pipeline and persistence | `backend/services/project_service.py` | ✅ |
+| **Stage 6** - additive auto-migration for an existing `flathunt.db` | `backend/database.py` | ✅ |
 | **R3.1** - structured input errors | `backend/routes/listings.py` | ✅ |
 | **R3.2** - `503`/`502` without mock data; RAG falls back to rules | `backend/routes/*.py` | ✅ |
 | Database skeleton: the 6 tables from spec section 2 | `backend/models.py`, `backend/database.py` | ✅ |
 | FastAPI + static demo page (English UI) | `backend/app.py`, `frontend/` | ✅ |
-| Tests | `tests/` | ✅ 277 passed |
+| Tests | `tests/` | ✅ 302 passed |
 
 ### Deliberately not here yet
 
-- full project and comparison REST API (Stage 6);
 - scatter chart, sliders, and comparison table (Stage 7);
 - evaluation suite on 100 listings (Stage 8).
 
@@ -74,10 +78,11 @@ flathunt/
 │   │                               # RiskFlag, CostSnapshot
 │   ├── schemas.py                  # Pydantic contracts + JSON Schemas (T2.1, T3.2)
 │   ├── routes/
-│   │   ├── listings.py             # validate, extract-image, extract
+│   │   ├── projects.py             # Stage 6: create/restore project, places
+│   │   ├── listings.py             # validate, extract-image, extract; Stage 6 listing routes
 │   │   ├── rag.py                  # POST /api/rag/check-nuances (T3.3)
 │   │   ├── cost.py                 # POST /api/true-cost/calculate (Stage 4)
-│   │   └── compare.py              # POST /api/radar/build, /api/compare/rank (Stage 5)
+│   │   └── compare.py              # radar, rank (Stage 5); project recalculate (Stage 6)
 │   └── services/
 │       ├── input_cleaner.py        # T1.2: validation, cleaning, photo pipeline
 │       ├── vision_extractor.py     # photo → text through the vision model
@@ -87,7 +92,8 @@ flathunt/
 │       ├── commute_service.py      # T4.1: geocoding, routes, commute maths
 │       ├── true_cost_engine.py     # T4.2: C_monthly, C_move, C_annual, C_time, C_economic
 │       ├── red_flag_radar.py       # T5.1: risks from Python rules + Qwen + RAG
-│       └── scoring_engine.py       # T5.2: weights, Data Confidence, Deal Score, explanations
+│       ├── scoring_engine.py       # T5.2: weights, Data Confidence, Deal Score, explanations
+│       └── project_service.py      # Stage 6: pipeline, persistence, recompute
 ├── knowledge_base/
 │   ├── kb_market_nuances.json      # T3.1: 15 local-nuance cards
 │   └── markets/
@@ -111,6 +117,7 @@ flathunt/
     ├── test_red_flag_radar.py
     ├── test_scoring_engine.py
     ├── test_compare_api.py
+    ├── test_projects_api.py
     └── test_api.py
 ```
 
@@ -177,7 +184,7 @@ On first start `flathunt.db` is created in the `flathunt/` root (override with
 python -m pytest -q
 ```
 
-Expected result: `277 passed`. Tests never touch the network: Qwen and the
+Expected result: `302 passed`. Tests never touch the network: Qwen and the
 vision model are replaced by fakes, and the vision model is switched off by
 default in tests so a real key in `.env` is never used.
 
@@ -193,8 +200,8 @@ broken it returns `503` and `status="degraded"` instead of claiming `ok`.
 ```json
 {
   "status": "ok",
-  "stage": 5,
-  "version": "0.5.0",
+  "stage": 6,
+  "version": "0.6.0",
   "default_market": "tbilisi_ge",
   "database": "ok",
   "market": "ok",
@@ -427,6 +434,47 @@ deterministic. Example explanation:
 
 > Flat B is now first because you raised the priority of commute time. Its
 > monthly cost is 70 GEL higher than Flat A, but the trip is 35 minutes shorter each way.
+
+### Projects (Stage 6)
+
+The full flow from the spec table. Everything is stored in SQLite, so
+`GET /api/projects/{id}` restores the page after a reload.
+
+| Method and URL | What it does |
+|---|---|
+| `POST /api/projects` | Create a comparison: `market_id`, `budget_monthly`, `hour_value`, `weights`, optional `name` |
+| `GET /api/projects/{id}` | Full state: places, listings, extraction, true cost, flags, scores, ranking |
+| `POST /api/projects/{id}/points` | Replace personal places; addresses are geocoded; costs recomputed |
+| `POST /api/projects/{id}/listings` | Add 1–6 listings (`raw_text`, optional `title`, `address`). Unusable text gets a per-item error and **no record** (R3.1). Max 6 per project |
+| `POST /api/projects/{id}/listings/image` | Add a listing from a photo (vision model, OCR fallback) |
+| `POST /api/projects/{id}/analyze` | Qwen → Evidence Validator → RAG for each pending/failed listing, then Commute → True Cost → Radar → Scoring for the project |
+| `PATCH /api/listings/{id}/fields` | Correct a field after calling the landlord (`user_verified=true`), or set the flat's `address`; recomputes without a model call |
+| `PATCH /api/risks/{id}/resolve` | Mark a red flag as checked (toggle, or `{"is_resolved": true}`) |
+| `POST /api/projects/{id}/recalculate` | Slider move: new weights, new ranking, explanation; no model call |
+| `DELETE /api/listings/{id}` | Remove a listing and re-rank |
+
+**Model outage (R3.2).** `analyze` stops at the first outage instead of
+spending retries on every listing. Listings already analysed stay saved; the
+failed one gets `status="error"` with a retryable `AI_SERVICE_UNAVAILABLE`; the
+rest stay `pending`. The response has `status="partial_error"` and a
+`retry_hint`. Calling `analyze` again processes only what is left. A schema
+error on one listing does not stop the others.
+
+**Recompute without the model.** Corrections, places, and sliders rerun only
+the deterministic part. RAG findings are stored as flags and reused, and a
+flag the user marked as resolved stays resolved when it comes back.
+
+Editable fields: `address`, `rent` (`amount`, `period`, `currency`),
+`deposit` (`amount`, `multiplier_months`, `type`), `utilities` (`amount`,
+`status`), `agency_fee` (`amount`, `percent_of_rent`, `status`),
+`advance_payment` (`months_required`, `amount`), `contract_terms`
+(`min_term_months`, `formal_contract`, `payment_method`), `amenities`
+(`area_sqm`, `noise_info`, `pets_allowed`). Correcting a field also resolves
+contradictions about it.
+
+**Existing database.** Stage 6 adds a few nullable columns. On start the app
+adds missing columns to an existing `flathunt.db` (additive only, nothing is
+dropped), so earlier data keeps working.
 
 ---
 

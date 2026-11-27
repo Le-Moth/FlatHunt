@@ -390,7 +390,19 @@ def _dedupe_and_sort(flags: list[dict[str, Any]]) -> list[dict[str, Any]]:
         quote = _normalize_quote(flag["evidence_quote"])
         key = (flag["category"], quote or flag["title"].lower())
         current = kept.get(key)
-        if current is None or strength(flag) > strength(current):
+        if current is None:
+            kept[key] = flag
+            continue
+        # A RAG card always survives a merge (it carries kb_doc_id and the
+        # questions, and is stored for later recomputes); it takes the higher
+        # severity of the two.
+        rag = next((f for f in (current, flag) if f["source"] == "rag_mentality"), None)
+        if rag is not None:
+            other = flag if rag is current else current
+            if SEVERITY_RANK.get(other["severity"], 0) > SEVERITY_RANK.get(rag["severity"], 0):
+                rag = {**rag, "severity": other["severity"]}
+            kept[key] = rag
+        elif strength(flag) > strength(current):
             kept[key] = flag
 
     # Cross-category: a Qwen risk quoting exactly what a RAG nuance quotes.

@@ -1,7 +1,11 @@
-"""FlatHunt SQLAlchemy models (Stage 1: database skeleton).
+"""FlatHunt SQLAlchemy models.
 
 Fields follow the spec, section 2. The raw listing text is stored
 unchanged: the Stage 2 Evidence Engine depends on it.
+
+Stage 6 adds a few nullable columns (project name, listing address and
+coordinates, flag quote offsets). database.init_db() adds them to an
+existing SQLite file automatically.
 """
 
 from __future__ import annotations
@@ -36,6 +40,7 @@ class Project(Base):
     __tablename__ = "projects"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str | None] = mapped_column(String(120))
     market_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     currency: Mapped[str] = mapped_column(String(8), nullable=False)
     budget_monthly: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
@@ -97,6 +102,10 @@ class Listing(Base):
     )  # pending | parsed | error
     error_code: Mapped[str | None] = mapped_column(String(64))
     error_message: Mapped[str | None] = mapped_column(Text)
+    address: Mapped[str | None] = mapped_column(String(512))
+    lat: Mapped[float | None] = mapped_column(Float)
+    lon: Mapped[float | None] = mapped_column(Float)
+    geocode_status: Mapped[str | None] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -157,6 +166,10 @@ class RiskFlag(Base):
         String(16), nullable=False, default="medium"
     )  # low | medium | high
     evidence_quote: Mapped[str | None] = mapped_column(Text)
+    evidence_start_idx: Mapped[int | None] = mapped_column(Integer)
+    evidence_end_idx: Mapped[int | None] = mapped_column(Integer)
+    flag_key: Mapped[str | None] = mapped_column(String(32), index=True)
+    rule_id: Mapped[str | None] = mapped_column(String(64))
     kb_doc_id: Mapped[str | None] = mapped_column(String(64))
     explanation: Mapped[str | None] = mapped_column(Text)
     impact: Mapped[str | None] = mapped_column(Text)

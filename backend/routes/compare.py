@@ -6,10 +6,13 @@ answer instantly. Stage 6 adds project-based versions that read from SQLite.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
 
 from backend.config import get_settings, load_market_config
-from backend.schemas import RadarRequest, RadarResponse, RankRequest, RankResponse
+from backend.database import get_db
+from backend.schemas import RadarRequest, RadarResponse, RankRequest, RankResponse, RecalculateRequest
+from backend.services import project_service as svc
 from backend.services.red_flag_radar import build_red_flag_radar, summarize_radar
 from backend.services.scoring_engine import (
     calculate_data_confidence,
@@ -85,3 +88,11 @@ def rank_listings(payload: RankRequest) -> dict:
     except ValueError as exc:
         raise _bad_input(exc) from exc
     return {"weights": normalize_weights(weights), "ranking": ranking, "rank_change_explanation": explanation}
+
+
+@router.post("/projects/{project_id}/recalculate")
+def recalculate_with_weights(project_id: int, payload: RecalculateRequest, db: Session = Depends(get_db)) -> dict:
+    """Slider move: save weights, re-rank, explain. No model call, instant."""
+    project = svc.get_project(db, project_id)
+    result = svc.recalculate_weights(db, project, payload.weights.model_dump(), payload.changed_slider)
+    return {**result, "project": svc.project_state(db, project)}
