@@ -388,3 +388,51 @@ class TrueCostResponse(BaseModel):
     listing_location: dict[str, Any]
     commute: dict[str, Any]
     true_cost: dict[str, Any]
+
+
+# ---------------------------------------------------------------- Stage 5
+
+
+class RadarRequest(BaseModel):
+    extracted_fields: dict[str, Any] = Field(..., description="The 'extraction' object from /api/listings/extract.")
+    cost_result: dict[str, Any] | None = Field(default=None, description="'true_cost' from /api/true-cost/calculate.")
+    commute_metrics: dict[str, Any] | None = Field(default=None, description="'commute' from /api/true-cost/calculate.")
+    rag_nuances: list[dict[str, Any]] = Field(default_factory=list, description="'matched_nuances' from /api/rag/check-nuances.")
+    market_id: str | None = Field(default=None, max_length=64)
+
+
+class RadarResponse(BaseModel):
+    red_flags: list[dict[str, Any]]
+    summary: dict[str, Any]
+    data_confidence: dict[str, Any]
+
+
+class PriorityWeights(BaseModel):
+    price: float = Field(default=20, ge=0)
+    commute: float = Field(default=20, ge=0)
+    quietness: float = Field(default=20, ge=0)
+    flexibility: float = Field(default=20, ge=0)
+    space: float = Field(default=20, ge=0)
+
+
+class RankListing(BaseModel):
+    listing_id: str = Field(..., min_length=1, max_length=64)
+    title: str | None = Field(default=None, max_length=120)
+    extracted_fields: dict[str, Any]
+    cost_result: dict[str, Any]
+    commute_metrics: dict[str, Any] | None = None
+    red_flags: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class RankRequest(BaseModel):
+    listings: list[RankListing] = Field(..., min_length=1, max_length=6)
+    weights: PriorityWeights = Field(default_factory=PriorityWeights)
+    budget_monthly: float | None = Field(default=None, ge=0)
+    previous_weights: PriorityWeights | None = None
+    changed_slider: Literal["price", "commute", "quietness", "flexibility", "space"] | None = None
+
+
+class RankResponse(BaseModel):
+    weights: dict[str, float]
+    ranking: list[dict[str, Any]]
+    rank_change_explanation: str | None

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="FlatHunt - an AI auditor for rental listings. Stage 4: Qwen 3.8 27B, the Evidence Validator, grounded RAG, and the True Cost Engine.">
+  <meta name="description" content="FlatHunt - an AI auditor for rental listings. Stage 5: Qwen 3.8 27B, the Evidence Validator, grounded RAG, the True Cost Engine, and the Red Flag Radar.">
   <title>FlatHunt - Your True Cost of Renting</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/styles.css">
@@ -20,7 +20,7 @@
       </span>
     </a>
     <div class="topbar-right">
-      <span class="badge badge-stage">Stage 4 / 8</span>
+      <span class="badge badge-stage">Stage 5 / 8</span>
       <span class="badge badge-muted" id="api-version">API —</span>
     </div>
   </header>
@@ -92,7 +92,7 @@
       <div class="card input-card">
         <div class="card-heading">
           <div>
-            <p class="eyebrow">T1.2 · T2.2 · T3.3 · T4.2 · R3.1 · R3.2</p>
+            <p class="eyebrow">T2.2 · T3.3 · T4.2 · T5.1 · T5.2 · R3.1 · R3.2</p>
             <h2>Listing check and AI audit</h2>
           </div>
           <span class="badge badge-confirmed">live</span>
@@ -273,6 +273,30 @@
             </div>
           </div>
 
+          <div class="ai-panel is-hidden" id="radar-panel">
+            <div class="ai-panel-head">
+              <div>
+                <p class="eyebrow">Red Flag Radar · Python rules + Qwen + RAG</p>
+                <h3>Risks to check before you pay</h3>
+              </div>
+              <span class="badge badge-muted" id="radar-total">—</span>
+            </div>
+
+            <div class="confidence-row">
+              <div class="confidence-meter" aria-hidden="true"><span id="confidence-bar"></span></div>
+              <p><strong>Data Confidence <span id="confidence-score">—</span>/100.</strong>
+                <span id="confidence-text" class="muted"></span></p>
+            </div>
+
+            <div id="radar-groups"></div>
+
+            <div class="ai-section">
+              <h4>Questions to ask the landlord or agent</h4>
+              <ol class="rag-questions" id="radar-questions"></ol>
+            </div>
+            <p class="ai-evidence">Click a flag with a quote to highlight it in the listing text. Local-practice notes describe common market risks; they are not legal advice.</p>
+          </div>
+
           <div class="ai-panel is-hidden" id="rag-panel">
             <div class="ai-panel-head">
               <div>
@@ -310,14 +334,16 @@
           <li>Photos are read by the vision model first, with OCR only as a fallback.</li>
           <li>Grounded RAG over 15 local-nuance cards, with a rule-based fallback.</li>
           <li>True Cost Engine: monthly, move-in, first-year, commute and time cost; unknown is never 0.</li>
+          <li>Red Flag Radar in 6 categories, Data Confidence, and Deal Score ranking (API).</li>
         </ul>
       </article>
       <article class="card scope-card">
         <span class="scope-icon">◷</span>
         <h3>Coming next</h3>
         <ul>
-          <li>Stage 5 - Red Flag Radar, Deal Score, Data Confidence.</li>
-          <li>Stages 6–8 - full REST API, comparison views, evaluation suite.</li>
+          <li>Stage 6 - projects with 3–6 listings saved in SQLite.</li>
+          <li>Stage 7 - comparison chart, priority sliders, side-by-side table.</li>
+          <li>Stage 8 - evaluation on 100 labelled listings.</li>
         </ul>
       </article>
       <article class="card scope-card scope-warning">
@@ -336,7 +362,7 @@
   </main>
 
   <footer class="footer shell">
-    <span>FlatHunt · Stage 4 · FastAPI + SQLite + Qwen 3.8 27B + Vanilla JS</span>
+    <span>FlatHunt · Stage 5 · FastAPI + SQLite + Qwen 3.8 27B + Vanilla JS</span>
     <span>Text is sent to the AI only after you press a button.</span>
   </footer>
 
@@ -445,6 +471,13 @@
       $("ai-json").textContent = "";
       hideRagPanel();
       hideCostPanel();
+      hideRadarPanel();
+    }
+
+    function hideRadarPanel() {
+      $("radar-panel").classList.add("is-hidden");
+      $("radar-groups").replaceChildren();
+      $("radar-questions").replaceChildren();
     }
 
     function hideCostPanel() {
@@ -696,6 +729,94 @@
       };
       const { ok, data } = await postJson("/api/true-cost/calculate", payload);
       if (ok) renderTrueCost(data);
+      return ok ? data : null;
+    }
+
+    const RADAR_CATEGORIES = ["Financial", "Contract", "Information", "Lifestyle", "Verification", "Realtor & Mentality"];
+
+    function highlightQuote(start, end) {
+      if (start == null || end == null) return;
+      rawText.focus();
+      rawText.setSelectionRange(start, end);
+      const before = rawText.value.slice(0, start).split("\n").length;
+      rawText.scrollTop = Math.max(0, (before - 2) * 22);
+      rawText.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    function renderRadar(data) {
+      hideRadarPanel();
+      const flags = data.red_flags || [];
+      const conf = data.data_confidence || {};
+      const score = conf.score ?? 0;
+      $("radar-total").textContent = flags.length + (flags.length === 1 ? " flag" : " flags");
+      $("radar-total").className = "badge " + (data.summary && data.summary.max_severity === "high" ? "badge-conflict" : flags.length ? "badge-unknown" : "badge-confirmed");
+      $("confidence-score").textContent = String(score);
+      $("confidence-bar").style.width = score + "%";
+      $("confidence-bar").className = score >= 80 ? "is-high" : score >= 50 ? "is-mid" : "is-low";
+      const missing = (conf.missing_critical || []).map((m) => m.replace(/_/g, " "));
+      $("confidence-text").textContent = missing.length || conf.conflicts_count
+        ? " Missing: " + missing.join(", ") + (conf.conflicts_count ? (missing.length ? "; " : "") + conf.conflicts_count + " unresolved contradiction(s)" : "") + "."
+        : " Every key cost is backed by a quote or your confirmation.";
+
+      RADAR_CATEGORIES.forEach((category) => {
+        const group = flags.filter((flag) => flag.category === category);
+        if (!group.length) return;
+        const section = document.createElement("div");
+        section.className = "ai-section";
+        const head = document.createElement("h4");
+        head.textContent = category + " ";
+        const count = document.createElement("span");
+        count.className = "badge badge-muted";
+        count.textContent = String(group.length);
+        head.appendChild(count);
+        const list = document.createElement("ul");
+        list.className = "ai-list";
+        section.append(head, list);
+        group.forEach((flag) => {
+          const status = flag.status === "needs_clarification" ? " - ask" : "";
+          const quote = flag.evidence_quote ? " \u201c" + flag.evidence_quote + "\u201d." : "";
+          const row = addListRow(list, flag.title + status, [flag.explanation + quote, flag.impact].filter(Boolean).join(" "), "risk-" + flag.severity);
+          if (flag.evidence_start_idx != null) {
+            row.classList.add("is-clickable");
+            row.tabIndex = 0;
+            row.title = "Highlight the quote in the listing";
+            const go = () => highlightQuote(flag.evidence_start_idx, flag.evidence_end_idx);
+            row.addEventListener("click", go);
+            row.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+          }
+        });
+        $("radar-groups").appendChild(section);
+      });
+      if (!flags.length) {
+        const ok = document.createElement("p");
+        ok.className = "muted";
+        ok.textContent = "No red flags found for this listing.";
+        $("radar-groups").appendChild(ok);
+      }
+
+      const questions = [...new Set(flags.flatMap((flag) => flag.questions_to_ask || []))];
+      questions.forEach((q) => {
+        const li = document.createElement("li");
+        li.textContent = q;
+        $("radar-questions").appendChild(li);
+      });
+      if (!questions.length) {
+        const li = document.createElement("li");
+        li.className = "muted";
+        li.textContent = "Nothing specific to ask.";
+        $("radar-questions").appendChild(li);
+      }
+      $("radar-panel").classList.remove("is-hidden");
+    }
+
+    async function buildRadar(extraction, rag, cost) {
+      const { ok, data } = await postJson("/api/radar/build", {
+        extracted_fields: extraction,
+        cost_result: cost ? cost.true_cost : null,
+        commute_metrics: cost ? cost.commute : null,
+        rag_nuances: rag ? rag.matched_nuances : []
+      });
+      if (ok) renderRadar(data);
     }
 
     function renderRag(data) {
@@ -808,16 +929,18 @@
       }
     }
 
-    async function checkNuances(extractedJson) {
+    async function checkNuances(extractedJson, render = true) {
       const { ok, data } = await postJson("/api/rag/check-nuances", {
         raw_text: rawText.value,
         extracted_json: extractedJson || null
       });
       if (ok) {
-        renderRag(data);
+        if (render) renderRag(data);
+        return data;
       } else {
         // A RAG failure must not hide an extraction that already succeeded.
         if ($("ai-panel").classList.contains("is-hidden")) renderRequestError(data);
+        return null;
       }
     }
 
@@ -834,9 +957,13 @@
         }
         renderResult({ ...data.validation, normalized: data.normalized });
         renderExtraction(data);
-        // Stage 3 + 4: RAG signals and the True Cost Engine both use the
-        // verified extraction; they run in parallel.
-        await Promise.all([checkNuances(data.extraction), computeTrueCost(data.extraction)]);
+        // Stage 3 + 4 run in parallel on the verified extraction; the
+        // Stage 5 radar then merges Python rules, Qwen risks and RAG nuances.
+        const [rag, cost] = await Promise.all([
+          checkNuances(data.extraction, false),
+          computeTrueCost(data.extraction)
+        ]);
+        await buildRadar(data.extraction, rag, cost);
       } catch (error) {
         renderRequestError({ detail: { error_message: "Network unavailable: " + error.message } });
       } finally {

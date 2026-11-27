@@ -985,7 +985,7 @@ textarea:focus {
 /* ---------- Stage 3: RAG panel and photo source note ---------- */
 .rag-questions {
   margin: 0;
-  padding-left: 1.25rem;
+  padding-left: 2rem;
   display: grid;
   gap: 0.35rem;
   line-height: 1.45;
@@ -1045,4 +1045,53 @@ textarea:focus {
 
 #cost-panel {
   margin-top: 1rem;
+}
+
+/* ---------- Stage 5: Red Flag Radar and Data Confidence ---------- */
+#radar-panel {
+  margin-top: 1rem;
+}
+
+.confidence-row {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.confidence-row p {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.confidence-meter {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+}
+
+.confidence-meter span {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  transition: width 0.4s ease;
+}
+
+.confidence-meter .is-high { background: #1f8a5b; }
+.confidence-meter .is-mid { background: #d49a1f; }
+.confidence-meter .is-low { background: #c4453a; }
+
+.ai-list li.is-clickable {
+  cursor: pointer;
+}
+
+.ai-list li.is-clickable:hover,
+.ai-list li.is-clickable:focus-visible {
+  outline: 2px solid rgba(15, 118, 110, 0.45);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confidence-meter span { transition: none; }
 }

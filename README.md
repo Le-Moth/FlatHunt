@@ -1,9 +1,9 @@
-# FlatHunt - Stages 1–4
+# FlatHunt - Stages 1–5
 
 **FlatHunt - Your True Cost of Renting.** An AI auditor for rental listings that
 works out the real cost of a home, not just the price in the headline.
 
-This repository implements **Stages 1–4 of the spec**:
+This repository implements **Stages 1–5 of the spec**:
 
 - Stage 1 - site skeleton, SQLite schema, and input protection;
 - Stage 2 - Qwen 3.8 27B, a strict JSON Schema, and the independent Evidence Validator;
@@ -11,13 +11,15 @@ This repository implements **Stages 1–4 of the spec**:
   available as an internal service and as the standalone REST API
   `POST /api/rag/check-nuances`;
 - Stage 4 - commute metrics and the deterministic True Cost Engine
-  (monthly, move-in, first-year, time and economic cost).
+  (monthly, move-in, first-year, time and economic cost);
+- Stage 5 - Red Flag Radar (6 categories), Data Confidence, Deal Score ranking,
+  and plain-English explanations of ranking changes.
 
 Listing **photos and screenshots are read by a multimodal (vision) model first**;
 Tesseract OCR is only a fallback. Swap in a stronger vision model later by
 changing `VISION_MODEL` - no code changes needed.
 
-Red Flag Radar, rankings, and the full comparison UI arrive in later stages.
+Saved projects and the full comparison UI (chart, sliders, table) arrive in Stages 6–7.
 There are no mock responses pretending to be them.
 
 ---
@@ -40,15 +42,17 @@ There are no mock responses pretending to be them.
 | **T4.1** - `geocode_address()`, `calculate_commute_metrics()` | `backend/services/commute_service.py` | ✅ |
 | **T4.2** - `normalize_to_monthly()`, `calculate_true_cost()` | `backend/services/true_cost_engine.py` | ✅ |
 | Stage 4 demo endpoint `POST /api/true-cost/calculate` | `backend/routes/cost.py` | ✅ |
+| **T5.1** - `build_red_flag_radar()` | `backend/services/red_flag_radar.py` | ✅ |
+| **T5.2** - `normalize_weights()`, `calculate_data_confidence()`, `calculate_deal_scores()`, `generate_rank_change_explanation()` | `backend/services/scoring_engine.py` | ✅ |
+| Stage 5 endpoints `POST /api/radar/build`, `POST /api/compare/rank` | `backend/routes/compare.py` | ✅ |
 | **R3.1** - structured input errors | `backend/routes/listings.py` | ✅ |
 | **R3.2** - `503`/`502` without mock data; RAG falls back to rules | `backend/routes/*.py` | ✅ |
 | Database skeleton: the 6 tables from spec section 2 | `backend/models.py`, `backend/database.py` | ✅ |
 | FastAPI + static demo page (English UI) | `backend/app.py`, `frontend/` | ✅ |
-| Tests | `tests/` | ✅ 216 passed |
+| Tests | `tests/` | ✅ 277 passed |
 
 ### Deliberately not here yet
 
-- Red Flag Radar, Deal Score, Data Confidence (Stage 5);
 - full project and comparison REST API (Stage 6);
 - scatter chart, sliders, and comparison table (Stage 7);
 - evaluation suite on 100 listings (Stage 8).
@@ -72,7 +76,8 @@ flathunt/
 │   ├── routes/
 │   │   ├── listings.py             # validate, extract-image, extract
 │   │   ├── rag.py                  # POST /api/rag/check-nuances (T3.3)
-│   │   └── cost.py                 # POST /api/true-cost/calculate (Stage 4)
+│   │   ├── cost.py                 # POST /api/true-cost/calculate (Stage 4)
+│   │   └── compare.py              # POST /api/radar/build, /api/compare/rank (Stage 5)
 │   └── services/
 │       ├── input_cleaner.py        # T1.2: validation, cleaning, photo pipeline
 │       ├── vision_extractor.py     # photo → text through the vision model
@@ -80,13 +85,15 @@ flathunt/
 │       ├── evidence_validator.py   # T2.3: quote checks, dropping hallucinations
 │       ├── market_rag.py           # T3.2: grounded RAG engine
 │       ├── commute_service.py      # T4.1: geocoding, routes, commute maths
-│       └── true_cost_engine.py     # T4.2: C_monthly, C_move, C_annual, C_time, C_economic
+│       ├── true_cost_engine.py     # T4.2: C_monthly, C_move, C_annual, C_time, C_economic
+│       ├── red_flag_radar.py       # T5.1: risks from Python rules + Qwen + RAG
+│       └── scoring_engine.py       # T5.2: weights, Data Confidence, Deal Score, explanations
 ├── knowledge_base/
 │   ├── kb_market_nuances.json      # T3.1: 15 local-nuance cards
 │   └── markets/
 │       └── tbilisi_ge.json         # the only supported market
 ├── frontend/
-│   ├── index.html                  # text check, AI audit, RAG + true cost panels, photo upload
+│   ├── index.html                  # AI audit, true cost, Red Flag Radar, RAG, photo upload
 │   └── css/styles.css
 └── tests/
     ├── test_config.py
@@ -101,6 +108,9 @@ flathunt/
     ├── test_commute_service.py
     ├── test_true_cost_engine.py
     ├── test_true_cost_api.py
+    ├── test_red_flag_radar.py
+    ├── test_scoring_engine.py
+    ├── test_compare_api.py
     └── test_api.py
 ```
 
@@ -167,7 +177,7 @@ On first start `flathunt.db` is created in the `flathunt/` root (override with
 python -m pytest -q
 ```
 
-Expected result: `216 passed`. Tests never touch the network: Qwen and the
+Expected result: `277 passed`. Tests never touch the network: Qwen and the
 vision model are replaced by fakes, and the vision model is switched off by
 default in tests so a real key in `.env` is never used.
 
@@ -183,8 +193,8 @@ broken it returns `503` and `status="degraded"` instead of claiming `ok`.
 ```json
 {
   "status": "ok",
-  "stage": 4,
-  "version": "0.4.0",
+  "stage": 5,
+  "version": "0.5.0",
   "default_market": "tbilisi_ge",
   "database": "ok",
   "market": "ok",
@@ -370,6 +380,54 @@ Rules the engine enforces:
 | bad input (negative hour value, unknown transport mode) | `422` | validation error / `INVALID_COST_INPUT` |
 | geocoder down | `200` | none: location reported as `api_error`, commute unknown |
 
+### `POST /api/radar/build` (Stage 5)
+
+Red Flag Radar and Data Confidence for one listing. Pass the outputs of the
+earlier endpoints unchanged: `extracted_fields` (from `/extract`),
+`cost_result` and `commute_metrics` (`true_cost` and `commute` from
+`/true-cost/calculate`), `rag_nuances` (`matched_nuances` from `/rag/check-nuances`).
+
+Flags come from three sources and land in six categories:
+
+| Source | Examples | Category |
+|---|---|---|
+| `python_rule` | move-in cost > 2.5× rent; utilities with no amount; non-refundable agent fee | Financial |
+| `python_rule` | contradictions; unknown costs (never counted as 0) | Information |
+| `python_rule` | lease not stated; minimum term of 12+ months | Contract |
+| `python_rule` | commute over 45 min; no pets | Lifestyle |
+| `python_rule` / `qwen` | address not given; paid viewings | Verification |
+| `rag_mentality` | no contract, last month instead of deposit, hidden agent | Realtor & Mentality |
+
+Flags are deduplicated by `(category, evidence_quote)`; when a Qwen risk quotes
+exactly what a RAG card quotes, the RAG card wins because it carries the
+context and questions. Every flag keeps its quote offsets for highlighting.
+
+**Data Confidence** starts at 100: unknown rent −40, utilities amount −15,
+deposit −15, agent fee −10, unknown address or approximate route −10, lease
+terms −10, each unresolved contradiction −15. A field the user confirmed
+(`user_verified: true`) is not penalised.
+
+### `POST /api/compare/rank` (Stage 5)
+
+Ranks 1–6 flats. Each listing: `listing_id`, `title`, `extracted_fields`,
+`cost_result`, `commute_metrics`, `red_flags`. Pass `previous_weights` and
+`changed_slider` to get a plain-English explanation of what changed.
+
+| Subscore (0–100) | How |
+|---|---|
+| price | cheapest economic cost / this flat's; cut when over budget (50 % over → 0) |
+| commute | 100 at ≤ 15 min one way, 50 at 45 min, 0 at 75 min |
+| quietness | from noise wording; no data → neutral 50 marked `?` |
+| flexibility | 100 minus: no lease −35, last month instead of deposit −15, 12+ month term −15, 3+ months upfront −15, move-in > 2.5× rent −20, deposit lost on early exit −15 |
+| space | area vs. the largest flat, + amenities |
+
+`deal_score = Σ subscore × weight / 100`; weights are normalised to exactly
+100. Sorted by `(-deal_score, -data_confidence, listing_id)`, so ties are
+deterministic. Example explanation:
+
+> Flat B is now first because you raised the priority of commute time. Its
+> monthly cost is 70 GEL higher than Flat A, but the trip is 35 minutes shorter each way.
+
 ---
 
 ## Validation error codes
@@ -409,7 +467,11 @@ the garbage check runs before the length check, as in the spec example.
    error, not invented content. Rejected files never reach the model.
 9. **Determinism (R2.3).** Language detection is an alphabet heuristic; RAG
    retrieval is fully deterministic with a stable tie-break by `doc_id`.
-10. **Multilingual listings, English UI.** The interface is English. The
+10. **Two scores, not one.** Deal Score says how good a flat is for your
+    priorities; Data Confidence says how much of that is backed by quotes or
+    your confirmation. Missing data is a neutral 50 marked "?", never a
+    hidden bonus or penalty.
+11. **Multilingual listings, English UI.** The interface is English. The
     knowledge base and input checks keep Russian, Georgian and Polish keywords
     so listings in those languages are still understood.
 
