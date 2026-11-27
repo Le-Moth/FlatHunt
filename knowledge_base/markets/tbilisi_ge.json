@@ -1,0 +1,21 @@
+{
+  "market_id": "tbilisi_ge",
+  "city": "Tbilisi",
+  "country": "GE",
+  "currency": "GEL",
+  "default_deposit_months": 1,
+  "typical_agency_fee_pct": 50.0,
+  "public_transit_ticket_cost": 1.0,
+  "monthly_pass_cost": 40.0,
+  "supported_languages": ["ru", "en", "ka"],
+  "city_hint": "Tbilisi, Georgia",
+  "city_center": {
+    "lat": 41.7151,
+    "lon": 44.8271
+  },
+  "commute_speeds_kmh": {
+    "transit": 18.0,
+    "walk": 4.5,
+    "car": 25.0
+  }
+}
