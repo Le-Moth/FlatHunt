@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from backend.config import get_settings, load_market_config
 from backend.database import get_db
 from backend.schemas import (
+    AnalyzeRequest,
     ExtractListingRequest,
     FieldUpdateRequest,
     ListingsBatchRequest,
@@ -186,14 +187,18 @@ async def add_listing_image(
 
 
 @project_router.post("/api/projects/{project_id}/analyze")
-def analyze_project_listings(project_id: int, db: Session = Depends(get_db)) -> dict:
+def analyze_project_listings(
+    project_id: int,
+    payload: AnalyzeRequest | None = None,
+    db: Session = Depends(get_db),
+) -> dict:
     """Qwen -> Evidence Validator -> RAG -> Commute -> True Cost -> Radar -> Scoring.
 
     On a model outage, already analysed listings stay saved and the response
     has status="partial_error" so the UI can offer "Retry failed only" (R3.2).
     """
     project = svc.get_project(db, project_id)
-    report = svc.analyze_project(db, project)
+    report = svc.analyze_project(db, project, payload.listing_ids if payload else None)
     return {**report, "project": svc.project_state(db, project)}
 
 

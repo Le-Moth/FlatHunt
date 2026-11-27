@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="FlatHunt - an AI auditor for rental listings. Stage 6: Qwen 3.8 27B, the Evidence Validator, grounded RAG, the True Cost Engine, the Red Flag Radar, and saved projects.">
+  <title>FlatHunt - Quick listing audit</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div class="page-glow" aria-hidden="true"></div>
+
+  <header class="topbar shell">
+    <a class="brand" href="/" aria-label="FlatHunt, home">
+      <span class="brand-mark" aria-hidden="true">FH</span>
+      <span class="brand-text">
+        <strong>FlatHunt</strong>
+        <small>Your True Cost of Renting</small>
+      </span>
+    </a>
+    <div class="topbar-right">
+      <span class="badge badge-stage">Stage 7 / 8</span>
+      <span class="badge badge-muted" id="api-version">API —</span>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">AI auditor for rental listings</p>
+        <h1>Compare the true cost<br>of living, not the rent.</h1>
+        <p class="lead">
+          FlatHunt extracts hidden terms, checks every quote against the original
+          text, and resets anything the model could not prove. It also flags local
+          realtor tricks and landlord habits using a grounded knowledge base.
+        </p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="#validator">Check a listing</a>
+          <a class="button button-ghost" href="/">Compare 3–6 flats</a>
+          <a class="button button-ghost" href="/docs" target="_blank" rel="noreferrer">Swagger API</a>
+        </div>
+      </div>
+
+      <aside class="status-card card" aria-label="System status">
+        <div class="card-heading">
+          <h2>System status</h2>
+          <span class="badge badge-muted" id="overall-status">checking…</span>
+        </div>
+        <ul class="status-list">
+          <li>
+            <span class="status-dot" id="dot-api" aria-hidden="true"></span>
+            <span class="status-label">FastAPI</span>
+            <span class="status-value" id="status-api">—</span>
+          </li>
+          <li>
+            <span class="status-dot" id="dot-db" aria-hidden="true"></span>
+            <span class="status-label">SQLite</span>
+            <span class="status-value" id="status-db">—</span>
+          </li>
+          <li>
+            <span class="status-dot" id="dot-market" aria-hidden="true"></span>
+            <span class="status-label">Market</span>
+            <span class="status-value" id="status-market">—</span>
+          </li>
+        </ul>
+        <p class="status-note" id="status-note">
+          Checking the API connection and the market config.
+        </p>
+      </aside>
+    </section>
+
+    <section class="stepper card" aria-label="Product flow">
+      <div class="step is-active">
+        <span class="step-num">1</span>
+        <div><strong>Add listings</strong><small>3–6 listings, text or photo</small></div>
+      </div>
+      <div class="step">
+        <span class="step-num">2</span>
+        <div><strong>Places &amp; budget</strong><small>commute and value of time</small></div>
+      </div>
+      <div class="step is-active">
+        <span class="step-num">3</span>
+        <div><strong>AI audit</strong><small>Qwen + Evidence + RAG</small></div>
+      </div>
+      <div class="step">
+        <span class="step-num">4</span>
+        <div><strong>Compare</strong><small>chart, sliders, risks</small></div>
+      </div>
+    </section>
+
+    <section class="workspace" id="validator">
+      <div class="card input-card">
+        <div class="card-heading">
+          <div>
+            <p class="eyebrow">T2.2 · T3.3 · T4.2 · T5.1 · T5.2 · R3.1 · R3.2</p>
+            <h2>Listing check and AI audit</h2>
+          </div>
+          <span class="badge badge-confirmed">live</span>
+        </div>
+
+        <label class="field-label" for="raw-text">Listing text</label>
+        <textarea id="raw-text" rows="9" spellcheck="false"
+          placeholder="Paste the whole listing: rent, utilities, deposit, agent fee, lease terms…"></textarea>
+        <div class="field-meta">
+          <span id="char-count">0 characters</span>
+          <span>minimum 30</span>
+        </div>
+
+        <div class="sample-row" role="group" aria-label="Demo samples">
+          <button class="chip" type="button" data-sample="valid">Valid</button>
+          <button class="chip" type="button" data-sample="hidden">Hidden costs</button>
+          <button class="chip" type="button" data-sample="conflict">Conflict</button>
+          <button class="chip" type="button" data-sample="garbage">Garbage</button>
+          <button class="chip" type="button" data-sample="truncated">Truncated</button>
+        </div>
+
+        <div class="upload-row">
+          <label class="file-picker">
+            <input type="file" id="image-file" accept="image/png,image/jpeg,image/webp">
+            <span id="file-label">Listing photo or screenshot (PNG / JPEG / WEBP)</span>
+          </label>
+          <button class="button button-ghost button-small" id="ocr-button" type="button" disabled>
+            Read photo
+          </button>
+        </div>
+        <p class="source-note is-hidden" id="image-source"></p>
+
+        <details class="cost-inputs">
+          <summary>True cost settings (optional)</summary>
+          <div class="cost-grid">
+            <label>Flat address
+              <input type="text" id="flat-address" placeholder="e.g. Chavchavadze Ave 37">
+            </label>
+            <label>A place you travel to
+              <input type="text" id="place-address" placeholder="e.g. Free University of Tbilisi">
+            </label>
+            <label>Trips per week
+              <input type="number" id="place-trips" min="0" max="50" step="1" value="5">
+            </label>
+            <label>How you travel
+              <select id="place-mode">
+                <option value="transit">Public transport</option>
+                <option value="walk">Walking</option>
+                <option value="car">Car</option>
+                <option value="bike">Bike</option>
+              </select>
+            </label>
+            <label>Value of 1 hour of your time
+              <input type="number" id="hour-value" min="0" step="0.5" value="0">
+            </label>
+          </div>
+          <p class="muted cost-hint">Addresses are looked up on OpenStreetMap. Leave empty to see the cost without commuting.</p>
+        </details>
+
+        <div class="actions">
+          <button class="button button-primary" id="audit-button" type="button">
+            AI audit
+          </button>
+          <button class="button button-ghost" id="rag-button" type="button">
+            Local nuances (RAG)
+          </button>
+          <button class="button button-ghost" id="validate-button" type="button">
+            Check text
+          </button>
+          <button class="button button-quiet" id="clear-button" type="button">Clear</button>
+        </div>
+      </div>
+
+      <div class="card result-card" id="result-card" aria-live="polite">
+        <div class="card-heading">
+          <div>
+            <p class="eyebrow">Result</p>
+            <h2>Text quality</h2>
+          </div>
+          <span class="badge badge-unknown" id="result-badge">waiting</span>
+        </div>
+
+        <div class="empty-state" id="result-empty">
+          <span class="empty-icon" aria-hidden="true">⌕</span>
+          <p>Paste a listing or upload a photo, then press "AI audit".</p>
+          <p class="muted">Qwen is called only when you press a button. The Evidence Validator checks every quote separately.</p>
+        </div>
+
+        <div class="result-body is-hidden" id="result-body">
+          <div class="result-headline">
+            <strong id="result-title">—</strong>
+            <span class="badge badge-muted" id="language-badge">—</span>
+          </div>
+          <p class="result-message" id="result-message"></p>
+          <p class="result-suggestion is-hidden" id="result-suggestion"></p>
+
+          <dl class="metrics">
+            <div><dt>Characters after cleaning</dt><dd id="metric-length">—</dd></div>
+            <div><dt>Error code</dt><dd id="metric-code">—</dd></div>
+            <div><dt>Language</dt><dd id="metric-language">—</dd></div>
+          </dl>
+
+          <details class="cleaned-block" id="cleaned-block">
+            <summary>Cleaned text (original_text is stored separately)</summary>
+            <pre id="cleaned-text"></pre>
+          </details>
+
+          <div class="ai-panel is-hidden" id="ai-panel">
+            <div class="ai-panel-head">
+              <div>
+                <p class="eyebrow">Qwen → Evidence Validator</p>
+                <h3>Extracted facts</h3>
+              </div>
+              <span class="badge badge-muted" id="ai-model">—</span>
+            </div>
+
+            <dl class="ai-grid">
+              <div><dt>Rent</dt><dd id="ai-rent">—</dd></div>
+              <div><dt>Deposit</dt><dd id="ai-deposit">—</dd></div>
+              <div><dt>Utilities</dt><dd id="ai-utilities">—</dd></div>
+              <div><dt>Agent fee</dt><dd id="ai-agency">—</dd></div>
+              <div><dt>Lease</dt><dd id="ai-contract">—</dd></div>
+              <div><dt>Advance payment</dt><dd id="ai-advance">—</dd></div>
+            </dl>
+
+            <div class="ai-section">
+              <h4>Realtor signals <span class="badge badge-muted" id="ai-realtor-badge">—</span></h4>
+              <p class="ai-line" id="ai-realtor">—</p>
+            </div>
+
+            <div class="ai-section">
+              <h4>Contradictions <span class="badge badge-muted" id="ai-contradiction-count">0</span></h4>
+              <ul class="ai-list" id="ai-contradictions"></ul>
+            </div>
+
+            <div class="ai-section">
+              <h4>Risks <span class="badge badge-unknown" id="ai-risk-count">0</span></h4>
+              <ul class="ai-list" id="ai-risks"></ul>
+            </div>
+
+            <div class="ai-section">
+              <h4>Dropped by the validator <span class="badge badge-conflict" id="ai-warning-count">0</span></h4>
+              <ul class="ai-list" id="ai-warnings"></ul>
+            </div>
+
+            <p class="ai-evidence" id="ai-evidence"></p>
+
+            <details class="cleaned-block">
+              <summary>Full extraction JSON</summary>
+              <pre id="ai-json"></pre>
+            </details>
+          </div>
+
+          <div class="ai-panel is-hidden" id="cost-panel">
+            <div class="ai-panel-head">
+              <div>
+                <p class="eyebrow">True Cost Engine · deterministic Python</p>
+                <h3>True cost</h3>
+              </div>
+              <span class="badge badge-muted" id="cost-confidence">—</span>
+            </div>
+
+            <dl class="ai-grid">
+              <div><dt>Monthly cost</dt><dd id="cost-monthly">—</dd></div>
+              <div><dt>Cash to move in</dt><dd id="cost-move">—</dd></div>
+              <div><dt>Refundable deposit</dt><dd id="cost-refundable">—</dd></div>
+              <div><dt>Rent paid in advance</dt><dd id="cost-advance">—</dd></div>
+              <div><dt>Non-refundable fees</dt><dd id="cost-nonrefundable">—</dd></div>
+              <div><dt>First year</dt><dd id="cost-annual">—</dd></div>
+              <div><dt>Commute</dt><dd id="cost-commute">—</dd></div>
+              <div><dt>Time cost / month</dt><dd id="cost-time">—</dd></div>
+              <div><dt>Economic cost / month</dt><dd id="cost-economic">—</dd></div>
+            </dl>
+
+            <div class="ai-section">
+              <h4>Still unknown <span class="badge badge-muted" id="cost-unknown-count">0</span></h4>
+              <ul class="ai-list" id="cost-unknowns"></ul>
+            </div>
+          </div>
+
+          <div class="ai-panel is-hidden" id="radar-panel">
+            <div class="ai-panel-head">
+              <div>
+                <p class="eyebrow">Red Flag Radar · Python rules + Qwen + RAG</p>
+                <h3>Risks to check before you pay</h3>
+              </div>
+              <span class="badge badge-muted" id="radar-total">—</span>
+            </div>
+
+            <div class="confidence-row">
+              <div class="confidence-meter" aria-hidden="true"><span id="confidence-bar"></span></div>
+              <p><strong>Data Confidence <span id="confidence-score">—</span>/100.</strong>
+                <span id="confidence-text" class="muted"></span></p>
+            </div>
+
+            <div id="radar-groups"></div>
+
+            <div class="ai-section">
+              <h4>Questions to ask the landlord or agent</h4>
+              <ol class="rag-questions" id="radar-questions"></ol>
+            </div>
+            <p class="ai-evidence">Click a flag with a quote to highlight it in the listing text. Local-practice notes describe common market risks; they are not legal advice.</p>
+          </div>
+
+          <div class="ai-panel is-hidden" id="rag-panel">
+            <div class="ai-panel-head">
+              <div>
+                <p class="eyebrow">Grounded RAG · /api/rag/check-nuances</p>
+                <h3>Realtors &amp; local mentality</h3>
+              </div>
+              <span class="badge badge-muted" id="rag-source">—</span>
+            </div>
+
+            <div class="ai-section">
+              <h4>Matched nuances <span class="badge badge-muted" id="rag-count">0</span></h4>
+              <ul class="ai-list" id="rag-list"></ul>
+            </div>
+
+            <div class="ai-section">
+              <h4>Questions to ask the landlord or agent</h4>
+              <ol class="rag-questions" id="rag-questions"></ol>
+            </div>
+
+            <p class="ai-evidence" id="rag-disclaimer"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="scope-grid">
+      <article class="card scope-card">
+        <span class="scope-icon">◈</span>
+        <h3>What works now</h3>
+        <ul>
+          <li>One explicit market config, with a clear error instead of a silent city swap.</li>
+          <li>SQLite models: projects, user_points, listings, extracted_fields, risk_flags, cost_snapshots.</li>
+          <li>Strict JSON Schema for Qwen 3.8 27B, temperature=0.0, retries with backoff.</li>
+          <li>Evidence Validator: every quote is checked against the original text.</li>
+          <li>Photos are read by the vision model first, with OCR only as a fallback.</li>
+          <li>Grounded RAG over 15 local-nuance cards, with a rule-based fallback.</li>
+          <li>True Cost Engine: monthly, move-in, first-year, commute and time cost; unknown is never 0.</li>
+          <li>Red Flag Radar in 6 categories, Data Confidence, and Deal Score ranking (API).</li>
+          <li>Saved projects with 3–6 listings: analyse, correct fields, re-rank.</li>
+          <li>Comparison website: chart, priority sliders, side-by-side table, risk drawer.</li>
+        </ul>
+      </article>
+      <article class="card scope-card">
+        <span class="scope-icon">◷</span>
+        <h3>Coming next</h3>
+        <ul>
+          <li>Stage 8 - evaluation on 100 labelled listings.</li>
+        </ul>
+      </article>
+      <article class="card scope-card scope-warning">
+        <span class="scope-icon">!</span>
+        <h3>Limitations</h3>
+        <ul>
+          <li>One market for now: Tbilisi (GEL).</li>
+          <li>Without QWEN_API_KEY the AI audit returns a clear 503 error, never mock data.</li>
+          <li>The RAG module describes market practice and risks; it is not legal advice.</li>
+          <li>Photo reading needs a model that accepts images (VISION_MODEL) or Tesseract OCR.</li>
+          <li>Public transport times are distance estimates at an average city speed.</li>
+          <li>No authentication: this is a hackathon prototype, not production.</li>
+        </ul>
+      </article>
+    </section>
+  </main>
+
+  <footer class="footer shell">
+    <span>FlatHunt · Stage 7 · quick single-listing audit · <a href="/">compare 3–6 flats</a></span>
+    <span>Text is sent to the AI only after you press a button.</span>
+  </footer>
+
+  <script>
+    const SAMPLES = {
+      valid: "Bright 2-bedroom apartment for rent in Tbilisi, Vake district. 1200 GEL per month, utilities paid separately, deposit 1 month. Balcony, internet, near the metro.",
+      hidden: "Apartment for rent in Tbilisi, 900 GEL per month. Title: all inclusive. Description: electricity and water are paid separately. Pay first and last month instead of a deposit. No contract, cash only. Agent fee 50% of monthly rent. Pay for viewing: 20 GEL.",
+      conflict: "Cozy studio near the metro, 1500 GEL per month, all inclusive. Utilities are not included, internet is extra. Deposit negotiable, a written lease is available.",
+      garbage: "asdfghjkl 12345 !!!",
+      truncated: "Apartment for rent near the metro in the centre"
+    };
+
+    const SEVERITY_BADGE = { high: "badge-conflict", medium: "badge-unknown", low: "badge-muted" };
+    const SOURCE_LABEL = {
+      qwen_rag: "verified by Qwen",
+      rag_rule_fallback: "rule-based fallback"
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const rawText = $("raw-text");
+    const fileInput = $("image-file");
+    const ocrButton = $("ocr-button");
+    let selectedFile = null;
+
+    function setPill(dotId, valueId, state, text) {
+      const dot = $(dotId);
+      dot.className = "status-dot " + (state === "ok" ? "is-ok" : state === "error" ? "is-error" : "is-warn");
+      $(valueId).textContent = text;
+    }
+
+    async function loadHealth() {
+      try {
+        const response = await fetch("/api/health");
+        const data = await response.json();
+        const ok = data.status === "ok";
+        $("overall-status").textContent = ok ? "all ready" : "degraded";
+        $("overall-status").className = "badge " + (ok ? "badge-confirmed" : "badge-conflict");
+        $("api-version").textContent = "v" + data.version;
+        setPill("dot-api", "status-api", "ok", "online");
+        setPill("dot-db", "status-db", data.database, data.database === "ok" ? "connected" : "error");
+        setPill("dot-market", "status-market", data.market,
+          data.market === "ok" ? data.default_market : "error");
+        $("status-note").textContent = data.market_error || data.database_error ||
+          "API, database, and market config are loaded. You can check listings.";
+      } catch (error) {
+        $("overall-status").textContent = "offline";
+        $("overall-status").className = "badge badge-conflict";
+        setPill("dot-api", "status-api", "error", "offline");
+        setPill("dot-db", "status-db", "error", "unknown");
+        setPill("dot-market", "status-market", "error", "unknown");
+        $("status-note").textContent = "Could not reach /api/health: " + error.message;
+      }
+    }
+
+    function updateCharCount() {
+      const count = rawText.value.length;
+      $("char-count").textContent = count + (count === 1 ? " character" : " characters");
+    }
+
+    function showBadge(text, variant) {
+      const badge = $("result-badge");
+      badge.textContent = text;
+      badge.className = "badge " + variant;
+    }
+
+    function renderResult(data) {
+      $("result-empty").classList.add("is-hidden");
+      $("result-body").classList.remove("is-hidden");
+
+      const valid = data.is_valid === true;
+      const normalized = data.normalized || {};
+      const language = normalized.detected_language || "mixed";
+      const cleaned = normalized.cleaned_text || "";
+
+      showBadge(valid ? "usable" : "needs fixing", valid ? "badge-confirmed" : "badge-conflict");
+      $("result-title").textContent = valid
+        ? "The text is ready for the AI audit"
+        : "Listing rejected before any record was created";
+      $("language-badge").textContent = language.toUpperCase();
+      $("language-badge").className = "badge badge-user";
+
+      $("result-message").textContent = valid
+        ? "Rental keywords and/or a price with a currency or period were found. The text is not empty, not garbage, and not truncated."
+        : (data.error_message || "The text did not pass the check.");
+
+      const suggestion = $("result-suggestion");
+      if (data.suggestion) {
+        suggestion.textContent = "Tip: " + data.suggestion;
+        suggestion.classList.remove("is-hidden");
+      } else {
+        suggestion.classList.add("is-hidden");
+      }
+
+      $("metric-length").textContent = String(cleaned.length);
+      $("metric-code").textContent = data.error_code || "—";
+      $("metric-language").textContent = language;
+      $("cleaned-text").textContent = cleaned || "—";
+      $("cleaned-block").open = false;
+    }
+
+    function hideAiPanel() {
+      $("ai-panel").classList.add("is-hidden");
+      $("ai-contradictions").replaceChildren();
+      $("ai-risks").replaceChildren();
+      $("ai-warnings").replaceChildren();
+      $("ai-json").textContent = "";
+      hideRagPanel();
+      hideCostPanel();
+      hideRadarPanel();
+    }
+
+    function hideRadarPanel() {
+      $("radar-panel").classList.add("is-hidden");
+      $("radar-groups").replaceChildren();
+      $("radar-questions").replaceChildren();
+    }
+
+    function hideCostPanel() {
+      $("cost-panel").classList.add("is-hidden");
+      $("cost-unknowns").replaceChildren();
+    }
+
+    function hideRagPanel() {
+      $("rag-panel").classList.add("is-hidden");
+      $("rag-list").replaceChildren();
+      $("rag-questions").replaceChildren();
+      $("rag-disclaimer").textContent = "";
+    }
+
+    function fmtMoney(amount, currency) {
+      if (amount === null || amount === undefined) return null;
+      const number = Number(amount);
+      const formatted = Number.isFinite(number)
+        ? number.toLocaleString("en-US", { maximumFractionDigits: 2 })
+        : String(amount);
+      return currency ? formatted + " " + currency : formatted;
+    }
+
+    function joinParts(parts) {
+      const filtered = parts.filter((part) => part !== null && part !== undefined && part !== "");
+      return filtered.length ? filtered.join(" · ") : "not confirmed";
+    }
+
+    function addListRow(list, title, body, variant) {
+      const item = document.createElement("li");
+      if (variant) item.className = variant;
+      const strong = document.createElement("strong");
+      strong.textContent = title;
+      item.appendChild(strong);
+      if (body) {
+        const span = document.createElement("span");
+        span.textContent = " " + body;
+        item.appendChild(span);
+      }
+      list.appendChild(item);
+      return item;
+    }
+
+    function renderExtraction(data) {
+      const extraction = data.extraction || {};
+      const rent = extraction.rent || {};
+      const deposit = extraction.deposit || {};
+      const utilities = extraction.utilities || {};
+      const agency = extraction.agency_fee || {};
+      const contract = extraction.contract_terms || {};
+      const advance = extraction.advance_payment || {};
+      const realtor = extraction.realtor_signals || {};
+      const contradictions = Array.isArray(extraction.contradictions) ? extraction.contradictions : [];
+      const risks = Array.isArray(extraction.raw_risks) ? extraction.raw_risks : [];
+      const warnings = Array.isArray(extraction.warnings) ? extraction.warnings : [];
+      const summary = extraction.evidence_summary || {};
+
+      const period = { month: "per month", week: "per week", day: "per day" }[rent.period] || rent.period;
+      $("ai-rent").textContent = joinParts([
+        fmtMoney(rent.amount, rent.currency),
+        period,
+        rent.status === "conflict" ? "conflict" : null
+      ]);
+
+      const depositType = {
+        refundable_deposit: "refundable",
+        last_month_payment: "last month prepaid",
+        negotiable: "negotiable",
+        none: "none",
+        unknown: "not stated"
+      }[deposit.type] || deposit.type;
+      $("ai-deposit").textContent = joinParts([
+        fmtMoney(deposit.amount, rent.currency),
+        deposit.multiplier_months != null ? deposit.multiplier_months + " mo." : null,
+        depositType
+      ]);
+
+      const utilitiesStatus = {
+        included: "included",
+        excluded: "paid separately",
+        partial: "partly included",
+        unknown: "not stated"
+      }[utilities.status] || utilities.status;
+      $("ai-utilities").textContent = joinParts([
+        utilitiesStatus,
+        fmtMoney(utilities.amount, rent.currency)
+      ]);
+
+      const agencyStatus = {
+        included: "included",
+        excluded: "paid separately",
+        none: "none",
+        unknown: "not stated"
+      }[agency.status] || agency.status;
+      $("ai-agency").textContent = joinParts([
+        agencyStatus,
+        fmtMoney(agency.amount, rent.currency),
+        agency.percent_of_rent != null ? agency.percent_of_rent + "%" : null
+      ]);
+
+      const contractStatus = { yes: "written lease", no: "no lease", unclear: "unclear" }[contract.formal_contract] || contract.formal_contract;
+      const payment = {
+        cash_only: "cash only",
+        bank: "bank transfer",
+        any: "any method",
+        unknown: "not stated"
+      }[contract.payment_method] || contract.payment_method;
+      $("ai-contract").textContent = joinParts([
+        contractStatus,
+        payment,
+        contract.min_term_months != null ? "min. " + contract.min_term_months + " mo." : null
+      ]);
+
+      $("ai-advance").textContent = joinParts([
+        advance.months_required != null ? advance.months_required + " mo." : null,
+        fmtMoney(advance.amount, rent.currency)
+      ]);
+
+      const listedBy = { owner: "owner", agent: "agent", unclear: "unclear" }[realtor.listed_by] || realtor.listed_by;
+      $("ai-realtor-badge").textContent = listedBy || "unclear";
+      const phrases = Array.isArray(realtor.hidden_agent_phrases) ? realtor.hidden_agent_phrases : [];
+      $("ai-realtor").textContent = phrases.length
+        ? "Phrases: " + phrases.map((phrase) => "“" + phrase + "”").join(", ")
+        : "No suspicious phrases found.";
+
+      $("ai-contradiction-count").textContent = String(contradictions.length);
+      $("ai-contradiction-count").className = "badge " + (contradictions.length ? "badge-conflict" : "badge-muted");
+      contradictions.forEach((item) => {
+        addListRow(
+          $("ai-contradictions"),
+          item.field || "conflict",
+          "“" + (item.quote_a || "") + "” vs “" + (item.quote_b || "") + "” - " + (item.explanation || ""),
+          "warning-row"
+        );
+      });
+      if (!contradictions.length) addListRow($("ai-contradictions"), "No contradictions found", "", "muted-row");
+
+      $("ai-risk-count").textContent = String(risks.length);
+      $("ai-risk-count").className = "badge " + (risks.length ? "badge-unknown" : "badge-muted");
+      risks.forEach((risk) => {
+        addListRow(
+          $("ai-risks"),
+          risk.type || "risk",
+          (risk.explanation || "") + (risk.evidence ? " - “" + risk.evidence + "”" : ""),
+          "risk-" + (risk.severity || "low")
+        );
+      });
+      if (!risks.length) addListRow($("ai-risks"), "No risks found", "", "muted-row");
+
+      $("ai-warning-count").textContent = String(warnings.length);
+      $("ai-warning-count").className = "badge " + (warnings.length ? "badge-conflict" : "badge-muted");
+      warnings.forEach((warning) => {
+        addListRow(
+          $("ai-warnings"),
+          warning.field || "claim",
+          (warning.reason || "unverified") + (warning.quote ? " - “" + warning.quote + "”" : ""),
+          "warning-row"
+        );
+      });
+      if (!warnings.length) addListRow($("ai-warnings"), "All quotes verified", "", "muted-row");
+
+      $("ai-evidence").textContent =
+        "Quotes checked: " + (summary.checked_quotes ?? 0) +
+        " · verified: " + (summary.verified_quotes ?? 0) +
+        " · claims dropped: " + (summary.dropped_claims ?? warnings.length) + ".";
+      $("ai-model").textContent = data.model || "Qwen";
+      $("ai-json").textContent = JSON.stringify(extraction, null, 2);
+      $("ai-panel").classList.remove("is-hidden");
+    }
+
+    const UNKNOWN_LABEL = {
+      rent: "Rent",
+      utilities: "Utilities amount",
+      transport: "Commute cost (flat location unknown)",
+      deposit: "Deposit amount or type",
+      advance_rent: "Rent paid in advance",
+      agency_fee: "Agent fee"
+    };
+
+    const ROUTE_LABEL = {
+      exact_api: "exact routes",
+      estimated_distance: "estimated by distance",
+      unknown: "location unknown",
+      no_destinations: "no places added"
+    };
+
+    function withUnknown(value, currency, hasUnknowns) {
+      const money = fmtMoney(value, currency) || "—";
+      return hasUnknowns ? money + " + unknown" : money;
+    }
+
+    function renderTrueCost(data) {
+      const cost = data.true_cost || {};
+      const commute = data.commute || {};
+      const currency = data.currency || "";
+      const monthly = cost.c_monthly || {};
+      const move = cost.c_move || {};
+      const annual = cost.c_annual || {};
+
+      $("cost-monthly").textContent = withUnknown(monthly.known_total, currency, monthly.has_unknowns);
+      $("cost-move").textContent = withUnknown(move.total_cash_needed, currency, move.has_unknowns);
+      $("cost-refundable").textContent = fmtMoney(move.refundable_deposit, currency) || "—";
+      $("cost-advance").textContent = joinParts([
+        fmtMoney(move.advance_rent, currency),
+        move.last_month_prepaid ? "+ last month " + fmtMoney(move.last_month_prepaid, currency) : null
+      ]);
+      $("cost-nonrefundable").textContent = move.agency_fee === null && move.unknown_items.includes("agency_fee")
+        ? "agent fee unknown"
+        : fmtMoney(move.non_refundable_upfront, currency);
+      $("cost-annual").textContent = withUnknown(annual.known_total, currency, annual.has_unknowns);
+      $("cost-commute").textContent = commute.avg_one_way_minutes != null
+        ? commute.avg_one_way_minutes + " min one way · " + commute.monthly_commute_hours + " h/month"
+        : (ROUTE_LABEL[commute.route_confidence] || "—");
+      $("cost-time").textContent = cost.c_time_note
+        ? fmtMoney(cost.c_time, currency) + " (" + cost.c_time_note + ")"
+        : fmtMoney(cost.c_time, currency);
+      $("cost-economic").textContent = withUnknown(cost.c_economic, currency, monthly.has_unknowns);
+      $("cost-confidence").textContent = ROUTE_LABEL[commute.route_confidence] || "—";
+
+      const unknowns = [...new Set([
+        ...(monthly.unknown_items || []),
+        ...(move.unknown_items || [])
+      ])];
+      $("cost-unknown-count").textContent = String(unknowns.length);
+      $("cost-unknown-count").className = "badge " + (unknowns.length ? "badge-unknown" : "badge-confirmed");
+      unknowns.forEach((item) => {
+        addListRow($("cost-unknowns"), UNKNOWN_LABEL[item] || item, "- ask the landlord before comparing.", "risk-medium");
+      });
+      (cost.notes || []).forEach((note) => addListRow($("cost-unknowns"), "Note:", note, "muted-row"));
+      if (!unknowns.length && !(cost.notes || []).length) {
+        addListRow($("cost-unknowns"), "Every cost is known", "", "muted-row");
+      }
+      $("cost-panel").classList.remove("is-hidden");
+    }
+
+    async function computeTrueCost(extraction) {
+      const place = $("place-address").value.trim();
+      const flat = $("flat-address").value.trim();
+      const payload = {
+        extracted_fields: extraction,
+        listing_address: flat || null,
+        hour_value: Number($("hour-value").value) || 0,
+        user_points: place ? [{
+          label: "Your place",
+          address: place,
+          trips_per_week: Number($("place-trips").value) || 0,
+          transport_mode: $("place-mode").value
+        }] : []
+      };
+      const { ok, data } = await postJson("/api/true-cost/calculate", payload);
+      if (ok) renderTrueCost(data);
+      return ok ? data : null;
+    }
+
+    const RADAR_CATEGORIES = ["Financial", "Contract", "Information", "Lifestyle", "Verification", "Realtor & Mentality"];
+
+    function highlightQuote(start, end) {
+      if (start == null || end == null) return;
+      rawText.focus();
+      rawText.setSelectionRange(start, end);
+      const before = rawText.value.slice(0, start).split("\n").length;
+      rawText.scrollTop = Math.max(0, (before - 2) * 22);
+      rawText.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    function renderRadar(data) {
+      hideRadarPanel();
+      const flags = data.red_flags || [];
+      const conf = data.data_confidence || {};
+      const score = conf.score ?? 0;
+      $("radar-total").textContent = flags.length + (flags.length === 1 ? " flag" : " flags");
+      $("radar-total").className = "badge " + (data.summary && data.summary.max_severity === "high" ? "badge-conflict" : flags.length ? "badge-unknown" : "badge-confirmed");
+      $("confidence-score").textContent = String(score);
+      $("confidence-bar").style.width = score + "%";
+      $("confidence-bar").className = score >= 80 ? "is-high" : score >= 50 ? "is-mid" : "is-low";
+      const missing = (conf.missing_critical || []).map((m) => m.replace(/_/g, " "));
+      $("confidence-text").textContent = missing.length || conf.conflicts_count
+        ? " Missing: " + missing.join(", ") + (conf.conflicts_count ? (missing.length ? "; " : "") + conf.conflicts_count + " unresolved contradiction(s)" : "") + "."
+        : " Every key cost is backed by a quote or your confirmation.";
+
+      RADAR_CATEGORIES.forEach((category) => {
+        const group = flags.filter((flag) => flag.category === category);
+        if (!group.length) return;
+        const section = document.createElement("div");
+        section.className = "ai-section";
+        const head = document.createElement("h4");
+        head.textContent = category + " ";
+        const count = document.createElement("span");
+        count.className = "badge badge-muted";
+        count.textContent = String(group.length);
+        head.appendChild(count);
+        const list = document.createElement("ul");
+        list.className = "ai-list";
+        section.append(head, list);
+        group.forEach((flag) => {
+          const status = flag.status === "needs_clarification" ? " - ask" : "";
+          const quote = flag.evidence_quote ? " \u201c" + flag.evidence_quote + "\u201d." : "";
+          const row = addListRow(list, flag.title + status, [flag.explanation + quote, flag.impact].filter(Boolean).join(" "), "risk-" + flag.severity);
+          if (flag.evidence_start_idx != null) {
+            row.classList.add("is-clickable");
+            row.tabIndex = 0;
+            row.title = "Highlight the quote in the listing";
+            const go = () => highlightQuote(flag.evidence_start_idx, flag.evidence_end_idx);
+            row.addEventListener("click", go);
+            row.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+          }
+        });
+        $("radar-groups").appendChild(section);
+      });
+      if (!flags.length) {
+        const ok = document.createElement("p");
+        ok.className = "muted";
+        ok.textContent = "No red flags found for this listing.";
+        $("radar-groups").appendChild(ok);
+      }
+
+      const questions = [...new Set(flags.flatMap((flag) => flag.questions_to_ask || []))];
+      questions.forEach((q) => {
+        const li = document.createElement("li");
+        li.textContent = q;
+        $("radar-questions").appendChild(li);
+      });
+      if (!questions.length) {
+        const li = document.createElement("li");
+        li.className = "muted";
+        li.textContent = "Nothing specific to ask.";
+        $("radar-questions").appendChild(li);
+      }
+      $("radar-panel").classList.remove("is-hidden");
+    }
+
+    async function buildRadar(extraction, rag, cost) {
+      const { ok, data } = await postJson("/api/radar/build", {
+        extracted_fields: extraction,
+        cost_result: cost ? cost.true_cost : null,
+        commute_metrics: cost ? cost.commute : null,
+        rag_nuances: rag ? rag.matched_nuances : []
+      });
+      if (ok) renderRadar(data);
+    }
+
+    function renderRag(data) {
+      hideRagPanel();
+      const nuances = Array.isArray(data.matched_nuances) ? data.matched_nuances : [];
+      const questions = Array.isArray(data.questions_checklist) ? data.questions_checklist : [];
+
+      $("rag-count").textContent = String(nuances.length);
+      $("rag-count").className = "badge " + (nuances.length ? "badge-conflict" : "badge-muted");
+
+      const sources = [...new Set(nuances.map((item) => item.source))];
+      $("rag-source").textContent = sources.length
+        ? sources.map((source) => SOURCE_LABEL[source] || source).join(" + ")
+        : "no matches";
+      $("rag-source").className = "badge " +
+        (sources.includes("rag_rule_fallback") ? "badge-unknown" : "badge-muted");
+
+      nuances.forEach((item) => {
+        const severity = item.severity || "low";
+        const status = item.status === "needs_clarification" ? "needs clarification" : "confirmed";
+        const quote = item.evidence_quote
+          ? "Quote: “" + item.evidence_quote + "”."
+          : "No direct quote: something important is missing from the listing.";
+        const row = addListRow(
+          $("rag-list"),
+          item.title + " (" + severity + ", " + status + ")",
+          [quote, item.explanation, "Impact: " + (item.impact || "")].filter(Boolean).join(" "),
+          "risk-" + severity
+        );
+        const id = document.createElement("small");
+        id.className = "muted";
+        id.textContent = " " + item.kb_doc_id;
+        row.appendChild(id);
+      });
+      if (!nuances.length) {
+        addListRow($("rag-list"), "No local red flags found", "for this listing.", "muted-row");
+      }
+
+      questions.forEach((question) => {
+        const li = document.createElement("li");
+        li.textContent = question;
+        $("rag-questions").appendChild(li);
+      });
+      if (!questions.length) {
+        const li = document.createElement("li");
+        li.className = "muted";
+        li.textContent = "Nothing specific to ask.";
+        $("rag-questions").appendChild(li);
+      }
+
+      $("rag-disclaimer").textContent = data.disclaimer || "";
+      $("result-empty").classList.add("is-hidden");
+      $("result-body").classList.remove("is-hidden");
+      $("rag-panel").classList.remove("is-hidden");
+    }
+
+    function renderRequestError(payload) {
+      const detail = payload && payload.detail ? payload.detail : payload;
+      let message = "Unknown error.";
+      if (typeof detail === "string") {
+        message = detail;
+      } else if (Array.isArray(detail)) {
+        message = detail.map((item) => item.msg || String(item)).join("; ");
+      } else if (detail && (detail.error_message || detail.message)) {
+        message = detail.error_message || detail.message;
+      }
+      const suggestion = detail && detail.suggestion ? detail.suggestion : null;
+
+      $("result-empty").classList.add("is-hidden");
+      $("result-body").classList.remove("is-hidden");
+      showBadge("error", "badge-conflict");
+      $("result-title").textContent = "Request failed";
+      $("result-message").textContent = message;
+      const box = $("result-suggestion");
+      if (suggestion) {
+        box.textContent = "Tip: " + suggestion;
+        box.classList.remove("is-hidden");
+      } else {
+        box.classList.add("is-hidden");
+      }
+      $("metric-length").textContent = "—";
+      $("metric-code").textContent = (detail && detail.error_code) || "HTTP_ERROR";
+      $("metric-language").textContent = "—";
+      $("cleaned-text").textContent = "—";
+    }
+
+    async function postJson(url, body) {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      const data = await response.json();
+      return { ok: response.ok, data };
+    }
+
+    async function validateText() {
+      const button = $("validate-button");
+      button.disabled = true;
+      button.textContent = "Checking…";
+      hideAiPanel();
+      try {
+        const { ok, data } = await postJson("/api/listings/validate", { raw_text: rawText.value });
+        if (ok) renderResult(data); else renderRequestError(data);
+      } catch (error) {
+        renderRequestError({ detail: { error_message: "Network unavailable: " + error.message } });
+      } finally {
+        button.disabled = false;
+        button.textContent = "Check text";
+      }
+    }
+
+    async function checkNuances(extractedJson, render = true) {
+      const { ok, data } = await postJson("/api/rag/check-nuances", {
+        raw_text: rawText.value,
+        extracted_json: extractedJson || null
+      });
+      if (ok) {
+        if (render) renderRag(data);
+        return data;
+      } else {
+        // A RAG failure must not hide an extraction that already succeeded.
+        if ($("ai-panel").classList.contains("is-hidden")) renderRequestError(data);
+        return null;
+      }
+    }
+
+    async function auditListing() {
+      const button = $("audit-button");
+      button.disabled = true;
+      button.textContent = "Auditing…";
+      hideAiPanel();
+      try {
+        const { ok, data } = await postJson("/api/listings/extract", { raw_text: rawText.value });
+        if (!ok) {
+          renderRequestError(data);
+          return;
+        }
+        renderResult({ ...data.validation, normalized: data.normalized });
+        renderExtraction(data);
+        // Stage 3 + 4 run in parallel on the verified extraction; the
+        // Stage 5 radar then merges Python rules, Qwen risks and RAG nuances.
+        const [rag, cost] = await Promise.all([
+          checkNuances(data.extraction, false),
+          computeTrueCost(data.extraction)
+        ]);
+        await buildRadar(data.extraction, rag, cost);
+      } catch (error) {
+        renderRequestError({ detail: { error_message: "Network unavailable: " + error.message } });
+      } finally {
+        button.disabled = false;
+        button.textContent = "AI audit";
+      }
+    }
+
+    async function ragOnly() {
+      const button = $("rag-button");
+      button.disabled = true;
+      button.textContent = "Checking nuances…";
+      hideAiPanel();
+      try {
+        await checkNuances(null);
+      } catch (error) {
+        renderRequestError({ detail: { error_message: "Network unavailable: " + error.message } });
+      } finally {
+        button.disabled = false;
+        button.textContent = "Local nuances (RAG)";
+      }
+    }
+
+    async function extractImage() {
+      if (!selectedFile) return;
+      hideAiPanel();
+      const button = ocrButton;
+      const note = $("image-source");
+      button.disabled = true;
+      button.textContent = "Reading…";
+      note.classList.add("is-hidden");
+      try {
+        const form = new FormData();
+        form.append("file", selectedFile);
+        const response = await fetch("/api/listings/extract-image", { method: "POST", body: form });
+        const data = await response.json();
+        if (!response.ok) {
+          renderRequestError(data);
+          return;
+        }
+        rawText.value = data.text;
+        updateCharCount();
+        note.textContent = data.text_source === "vision_model"
+          ? "Text read by the vision model. Check it, then run the AI audit."
+          : "Vision model unavailable: text read by OCR fallback. Please check it carefully.";
+        note.classList.remove("is-hidden");
+        renderResult(data.validation ? { ...data.validation, normalized: data.normalized } : data);
+      } catch (error) {
+        renderRequestError({ detail: { error_message: "Network unavailable: " + error.message } });
+      } finally {
+        button.disabled = !selectedFile;
+        button.textContent = "Read photo";
+      }
+    }
+
+    rawText.addEventListener("input", updateCharCount);
+    $("validate-button").addEventListener("click", validateText);
+    $("audit-button").addEventListener("click", auditListing);
+    $("rag-button").addEventListener("click", ragOnly);
+    $("clear-button").addEventListener("click", () => {
+      rawText.value = "";
+      selectedFile = null;
+      fileInput.value = "";
+      $("file-label").textContent = "Listing photo or screenshot (PNG / JPEG / WEBP)";
+      $("image-source").classList.add("is-hidden");
+      ocrButton.disabled = true;
+      updateCharCount();
+      hideAiPanel();
+      $("result-body").classList.add("is-hidden");
+      $("result-empty").classList.remove("is-hidden");
+      showBadge("waiting", "badge-unknown");
+    });
+
+    document.querySelectorAll("[data-sample]").forEach((button) => {
+      button.addEventListener("click", () => {
+        rawText.value = SAMPLES[button.dataset.sample] || "";
+        updateCharCount();
+        validateText();
+      });
+    });
+
+    fileInput.addEventListener("change", () => {
+      selectedFile = fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
+      ocrButton.disabled = !selectedFile;
+      $("file-label").textContent = selectedFile
+        ? selectedFile.name
+        : "Listing photo or screenshot (PNG / JPEG / WEBP)";
+    });
+    ocrButton.addEventListener("click", extractImage);
+
+    updateCharCount();
+    loadHealth();
+  </script>
+</body>
+</html>

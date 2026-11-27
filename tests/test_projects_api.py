@@ -396,3 +396,45 @@ def test_delete_listing(client, qwen):
 
     assert state["counts"]["total"] == 1
     assert state["listings"][0]["ranking"]["rank"] == 1
+
+
+def test_analyze_one_listing_at_a_time(client, qwen):
+    pid = new_project(client)["id"]
+    ids = [item["id"] for item in add(client, pid, VALID_LISTING, STUDIO)["project"]["listings"]]
+
+    first = client.post(f"/api/projects/{pid}/analyze", json={"listing_ids": [ids[0]]}).json()
+    assert [l["status"] for l in first["project"]["listings"]] == ["parsed", "pending"]
+    assert first["status"] == "partial_error"  # one still pending
+    assert qwen.calls == ["valid"]
+
+    second = client.post(f"/api/projects/{pid}/analyze", json={"listing_ids": [ids[1]]}).json()
+    assert second["status"] == "ok"
+    assert qwen.calls == ["valid", "studio"]
+
+
+def test_analyze_rejects_foreign_listing(client, qwen):
+    pid = new_project(client)["id"]
+    response = client.post(f"/api/projects/{pid}/analyze", json={"listing_ids": [999]})
+    assert response.status_code == 404
+
+
+def test_update_budget_and_hour_value_recomputes(client, qwen):
+    project = analyzed_project(client, qwen)["project"]
+    client.post(f"/api/projects/{project['id']}/points", json={"points": [
+        {"label": "Uni", "lat": 41.7960, "lon": 44.7800, "trips_per_week": 5}]})
+    client.patch(f"/api/listings/{project['listings'][0]['id']}/fields",
+                 json={"field_name": "address", "value": {"address": "Vake"}})
+    calls = len(qwen.calls)
+
+    state = client.patch(f"/api/projects/{project['id']}", json={"hour_value": 20, "budget_monthly": 900}).json()
+
+    assert state["hour_value"] == 20 and state["budget_monthly"] == 900
+    flat_a = state["listings"][0]
+    hours = flat_a["commute"]["monthly_commute_hours"]
+    assert flat_a["true_cost"]["c_time"] == pytest.approx(hours * 20, abs=0.05)
+    assert len(qwen.calls) == calls
+
+
+def test_update_rejects_negative_budget(client):
+    pid = new_project(client)["id"]
+    assert client.patch(f"/api/projects/{pid}", json={"budget_monthly": -1}).status_code == 422

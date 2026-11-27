@@ -1,9 +1,9 @@
-# FlatHunt - Stages 1–6
+# FlatHunt - Stages 1–7
 
 **FlatHunt - Your True Cost of Renting.** An AI auditor for rental listings that
 works out the real cost of a home, not just the price in the headline.
 
-This repository implements **Stages 1–6 of the spec**:
+This repository implements **Stages 1–7 of the spec**:
 
 - Stage 1 - site skeleton, SQLite schema, and input protection;
 - Stage 2 - Qwen 3.8 27B, a strict JSON Schema, and the independent Evidence Validator;
@@ -15,13 +15,16 @@ This repository implements **Stages 1–6 of the spec**:
 - Stage 5 - Red Flag Radar (6 categories), Data Confidence, Deal Score ranking,
   and plain-English explanations of ranking changes;
 - Stage 6 - saved comparison projects (3–6 listings) and the full REST API:
-  add, analyse, correct, resolve risks, re-rank with sliders.
+  add, analyse, correct, resolve risks, re-rank with sliders;
+- Stage 7 - the comparison website: 4 steps and 4 linked views (chart,
+  priority sliders, side-by-side table, explanation and risk drawer with
+  quote highlighting).
 
 Listing **photos and screenshots are read by a multimodal (vision) model first**;
 Tesseract OCR is only a fallback. Swap in a stronger vision model later by
 changing `VISION_MODEL` - no code changes needed.
 
-The comparison UI (chart, sliders, table) arrives in Stage 7.
+The evaluation suite on 100 labelled listings arrives in Stage 8.
 There are no mock responses pretending to be them.
 
 ---
@@ -50,15 +53,16 @@ There are no mock responses pretending to be them.
 | **Stage 6** - project REST API (8 routes from the spec table + photo upload, delete) | `backend/routes/projects.py`, `listings.py`, `compare.py` | ✅ |
 | **Stage 6** - pipeline and persistence | `backend/services/project_service.py` | ✅ |
 | **Stage 6** - additive auto-migration for an existing `flathunt.db` | `backend/database.py` | ✅ |
+| **T7.1** - 4-step flow, one design system, status colours | `frontend/index.html`, `frontend/css/styles.css` | ✅ |
+| **T7.2** - Functions 23–34 (API client, inputs, chart, sliders, table, editor, explanation, radar, quote highlight, error banner) | `frontend/js/*.js` | ✅ |
 | **R3.1** - structured input errors | `backend/routes/listings.py` | ✅ |
 | **R3.2** - `503`/`502` without mock data; RAG falls back to rules | `backend/routes/*.py` | ✅ |
 | Database skeleton: the 6 tables from spec section 2 | `backend/models.py`, `backend/database.py` | ✅ |
 | FastAPI + static demo page (English UI) | `backend/app.py`, `frontend/` | ✅ |
-| Tests | `tests/` | ✅ 302 passed |
+| Tests | `tests/` | ✅ 306 passed + browser run of the full flow |
 
 ### Deliberately not here yet
 
-- scatter chart, sliders, and comparison table (Stage 7);
 - evaluation suite on 100 listings (Stage 8).
 
 ---
@@ -99,8 +103,21 @@ flathunt/
 │   └── markets/
 │       └── tbilisi_ge.json         # the only supported market
 ├── frontend/
-│   ├── index.html                  # AI audit, true cost, Red Flag Radar, RAG, photo upload
-│   └── css/styles.css
+│   ├── index.html                  # Stage 7 comparison app (4 steps, 4 views)
+│   ├── audit.html                  # quick single-listing audit (Stages 2–5 demo)
+│   ├── css/styles.css              # one design system
+│   ├── vendor/chart.umd.min.js     # Chart.js 4.6.1 (MIT), bundled so it works offline
+│   └── js/
+│       ├── app.js                  # wires steps and views together
+│       ├── api_client.js           # Function 23: fetch wrapper, errors
+│       ├── state.js                # single client state, project restore
+│       ├── listing_input.js        # Functions 24–25: step 1, step 3 progress
+│       ├── preferences_form.js     # step 2: places, budget, value of time
+│       ├── chart_view.js           # Function 26: true cost vs. commute
+│       ├── sliders_view.js         # Functions 27–28: priorities, always 100 %
+│       ├── table_view.js           # Functions 29–30: side by side, inline editor
+│       ├── explanation_drawer.js   # Functions 31–33: why it leads, radar, quotes
+│       └── error_banner.js         # Function 34: R3.1 / R3.2 messages, retry
 └── tests/
     ├── test_config.py
     ├── test_input_cleaner.py
@@ -169,6 +186,30 @@ without it, and always for public transport, travel time is estimated from
 straight-line distance at the market's average speed (transit 18 km/h, walking
 4.5 km/h) and labelled `estimated_distance`.
 
+### Using the website (Stage 7)
+
+1. **Add listings.** Paste 3–6 listings, or upload a photo per card, or press
+   *Load demo set*. A broken listing keeps its card with the error; the others
+   are saved (R3.1). Add the flat's address to get its commute.
+2. **Places & budget.** Monthly budget, value of one hour of your time, and the
+   places you travel to every week.
+3. **Analysis.** Flats are analysed one at a time with progress per flat. If
+   Qwen fails, finished flats are kept and *Retry failed only* continues (R3.2).
+4. **Compare & audit.**
+   - Chart: economic cost per month vs. one-way commute; colour = highest open
+     risk, size = Deal Score, hollow = costs still unknown. Click a flat.
+   - Sliders: five priorities that always sum to 100 %; the ranking and the
+     explanation update 150 ms after you stop (no model call).
+   - Table: same rows for every flat. Amber cells are unknown: call the
+     landlord, fill in the real value, and everything recalculates
+     ("Confirmed by you").
+   - Drawer: the selected flat's Red Flag Radar by category (with the
+     "Realtors & local mentality (RAG)" block), questions to ask, and the
+     original text. Click a quote to highlight it; tick a flag once checked.
+
+The comparison is restored after a reload (project id in the URL hash).
+The single-listing audit from earlier stages is still at `/audit.html`.
+
 Open:
 
 - site - <http://127.0.0.1:8000/>
@@ -184,7 +225,7 @@ On first start `flathunt.db` is created in the `flathunt/` root (override with
 python -m pytest -q
 ```
 
-Expected result: `302 passed`. Tests never touch the network: Qwen and the
+Expected result: `306 passed`. Tests never touch the network: Qwen and the
 vision model are replaced by fakes, and the vision model is switched off by
 default in tests so a real key in `.env` is never used.
 
@@ -200,8 +241,8 @@ broken it returns `503` and `status="degraded"` instead of claiming `ok`.
 ```json
 {
   "status": "ok",
-  "stage": 6,
-  "version": "0.6.0",
+  "stage": 7,
+  "version": "0.7.0",
   "default_market": "tbilisi_ge",
   "database": "ok",
   "market": "ok",

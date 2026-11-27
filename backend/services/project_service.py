@@ -197,6 +197,27 @@ def create_project(
     return project
 
 
+def update_project_settings(
+    session: Session,
+    project: Project,
+    *,
+    name: str | None = None,
+    budget_monthly: float | None = None,
+    hour_value: float | None = None,
+) -> Project:
+    """Change name, budget or value of an hour; recompute without the model."""
+    if name is not None:
+        project.name = name.strip()[:120] or None
+    if budget_monthly is not None:
+        project.budget_monthly = float(budget_monthly)
+    if hour_value is not None:
+        project.hour_value = float(hour_value)
+    session.flush()
+    recompute_project(session, project)
+    session.commit()
+    return project
+
+
 def add_listings(
     session: Session,
     project: Project,
@@ -362,14 +383,31 @@ def _analyze_one(session: Session, listing: Listing, market: dict[str, Any], mar
     listing.error_message = None
 
 
-def analyze_project(session: Session, project: Project) -> dict[str, Any]:
+def analyze_project(
+    session: Session,
+    project: Project,
+    listing_ids: list[int] | None = None,
+) -> dict[str, Any]:
     """Run the AI part for every pending or failed listing, then recompute.
+
+    listing_ids limits the run to some listings, so the UI can analyse them
+    one at a time and show progress per listing.
 
     On a model outage the listings analysed so far stay saved, the failing one
     gets a retryable error, and the rest stay pending for the retry (R3.2).
     """
     market = _market(project)
     todo = [listing for listing in project.listings if listing.status in ("pending", "error")]
+    if listing_ids is not None:
+        wanted = set(listing_ids)
+        unknown = wanted - {listing.id for listing in project.listings}
+        if unknown:
+            raise ProjectError(
+                "LISTING_NOT_FOUND",
+                f"Listings {sorted(unknown)} are not in project {project.id}.",
+                status=404,
+            )
+        todo = [listing for listing in todo if listing.id in wanted]
     processed: list[int] = []
     failed: list[dict[str, Any]] = []
     outage: AIServiceUnavailableError | None = None

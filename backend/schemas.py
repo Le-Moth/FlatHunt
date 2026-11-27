@@ -475,3 +475,17 @@ class RiskResolveRequest(BaseModel):
 class RecalculateRequest(BaseModel):
     weights: PriorityWeights
     changed_slider: Literal["price", "commute", "quietness", "flexibility", "space"] | None = None
+
+
+class AnalyzeRequest(BaseModel):
+    listing_ids: list[int] | None = Field(
+        default=None,
+        max_length=6,
+        description="Analyse only these listings (the UI sends one at a time to show progress). Omit for all.",
+    )
+
+
+class ProjectUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, max_length=120)
+    budget_monthly: float | None = Field(default=None, ge=0)
+    hour_value: float | None = Field(default=None, ge=0)

@@ -1,4 +1,4 @@
-"""FastAPI entry point: Stage 1-6 API and the static demo site."""
+"""FastAPI entry point: Stage 1-7 API and the comparison website."""
 
 from __future__ import annotations
 
@@ -21,8 +21,8 @@ from backend.routes.rag import router as rag_router
 from backend.schemas import HealthResponse
 from backend.services.project_service import ProjectError
 
-APP_VERSION = "0.6.0"
-STAGE = 6
+APP_VERSION = "0.7.0"
+STAGE = 7
 
 
 @asynccontextmanager
@@ -42,7 +42,8 @@ app = FastAPI(
         "Stage 3: grounded RAG over local rental-market nuances (T3.1-T3.3). "
         "Stage 4: commute metrics and the deterministic True Cost Engine (T4.1-T4.2). "
         "Stage 5: Red Flag Radar, Data Confidence and Deal Score ranking (T5.1-T5.2). "
-        "Stage 6: saved comparison projects and the full REST API."
+        "Stage 6: saved comparison projects and the full REST API. "
+        "Stage 7: the comparison website (chart, sliders, table, risk drawer)."
     ),
     lifespan=lifespan,
 )
