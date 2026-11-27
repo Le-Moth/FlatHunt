@@ -1,4 +1,4 @@
-"""FastAPI entry point: Stage 1-3 API and the static demo site."""
+"""FastAPI entry point: Stage 1-4 API and the static demo site."""
 
 from __future__ import annotations
 
@@ -12,12 +12,13 @@ from sqlalchemy import text
 
 from backend.config import FRONTEND_DIR, get_settings, load_market_config
 from backend.database import get_engine, init_db
+from backend.routes.cost import router as cost_router
 from backend.routes.listings import router as listings_router
 from backend.routes.rag import router as rag_router
 from backend.schemas import HealthResponse
 
-APP_VERSION = "0.3.0"
-STAGE = 3
+APP_VERSION = "0.4.0"
+STAGE = 4
 
 
 @asynccontextmanager
@@ -34,7 +35,8 @@ app = FastAPI(
         "Stage 1: SQLite skeleton and input protection (R3.1). "
         "Stage 2: Qwen 3.8 27B, strict JSON Schema, and the independent "
         "Evidence Validator (R3.2). "
-        "Stage 3: grounded RAG over local rental-market nuances (T3.1-T3.3)."
+        "Stage 3: grounded RAG over local rental-market nuances (T3.1-T3.3). "
+        "Stage 4: commute metrics and the deterministic True Cost Engine (T4.1-T4.2)."
     ),
     lifespan=lifespan,
 )
@@ -49,6 +51,7 @@ app.add_middleware(
 
 app.include_router(listings_router)
 app.include_router(rag_router)
+app.include_router(cost_router)
 
 
 @app.get("/api/health", response_model=HealthResponse, tags=["system"])

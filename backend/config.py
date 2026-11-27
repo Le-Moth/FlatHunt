@@ -62,6 +62,12 @@ class Settings:
     vision_max_retries: int
     rag_top_k: int
     rag_threshold: float
+    geocoder_url: str
+    geocoder_user_agent: str
+    geocode_timeout_sec: int
+    ors_api_key: str
+    ors_base_url: str
+    route_timeout_sec: int
 
 
 def _env_int(name: str, default: int, *, minimum: int = 1) -> int:
@@ -159,6 +165,21 @@ def get_settings() -> Settings:
         vision_max_retries=_env_int("VISION_MAX_RETRIES", 1, minimum=0),
         rag_top_k=_env_int("FLATHUNT_RAG_TOP_K", 5),
         rag_threshold=_env_float("FLATHUNT_RAG_THRESHOLD", 0.25),
+        geocoder_url=(
+            os.getenv("FLATHUNT_GEOCODER_URL", "").strip()
+            or "https://nominatim.openstreetmap.org/search"
+        ),
+        geocoder_user_agent=(
+            os.getenv("FLATHUNT_GEOCODER_USER_AGENT", "").strip()
+            or "FlatHunt/0.4 (hackathon prototype)"
+        ),
+        geocode_timeout_sec=_env_int("FLATHUNT_GEOCODE_TIMEOUT_SEC", 5),
+        ors_api_key=os.getenv("OPENROUTESERVICE_API_KEY", "").strip(),
+        ors_base_url=(
+            os.getenv("OPENROUTESERVICE_BASE_URL", "").strip()
+            or "https://api.openrouteservice.org"
+        ).rstrip("/"),
+        route_timeout_sec=_env_int("FLATHUNT_ROUTE_TIMEOUT_SEC", 8),
     )
 
 

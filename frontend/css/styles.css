@@ -1000,3 +1000,49 @@ textarea:focus {
 #rag-panel {
   margin-top: 1rem;
 }
+
+/* ---------- Stage 4: true cost settings ---------- */
+.cost-inputs {
+  margin-top: 1rem;
+  border-top: 1px dashed rgba(0, 0, 0, 0.12);
+  padding-top: 0.75rem;
+}
+
+.cost-inputs summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.cost-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.cost-grid label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.cost-grid input,
+.cost-grid select {
+  font: inherit;
+  font-weight: 400;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.8);
+}
+
+.cost-hint {
+  margin: 0.6rem 0 0;
+  font-size: 0.8rem;
+}
+
+#cost-panel {
+  margin-top: 1rem;
+}

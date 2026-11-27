@@ -1,21 +1,23 @@
-# FlatHunt - Stages 1–3
+# FlatHunt - Stages 1–4
 
 **FlatHunt - Your True Cost of Renting.** An AI auditor for rental listings that
 works out the real cost of a home, not just the price in the headline.
 
-This repository implements **Stages 1, 2 and 3 of the spec**:
+This repository implements **Stages 1–4 of the spec**:
 
 - Stage 1 - site skeleton, SQLite schema, and input protection;
 - Stage 2 - Qwen 3.8 27B, a strict JSON Schema, and the independent Evidence Validator;
 - Stage 3 - grounded RAG over local realtor practices and landlord mentality,
   available as an internal service and as the standalone REST API
-  `POST /api/rag/check-nuances`.
+  `POST /api/rag/check-nuances`;
+- Stage 4 - commute metrics and the deterministic True Cost Engine
+  (monthly, move-in, first-year, time and economic cost).
 
 Listing **photos and screenshots are read by a multimodal (vision) model first**;
 Tesseract OCR is only a fallback. Swap in a stronger vision model later by
 changing `VISION_MODEL` - no code changes needed.
 
-The True Cost Engine, rankings, and the full comparison UI arrive in later stages.
+Red Flag Radar, rankings, and the full comparison UI arrive in later stages.
 There are no mock responses pretending to be them.
 
 ---
@@ -35,15 +37,17 @@ There are no mock responses pretending to be them.
 | **T3.2** - `retrieve_relevant_nuances()` (BM25 + triggers + structural signals) | `backend/services/market_rag.py` | ✅ |
 | **T3.2** - `verify_nuances_with_qwen_rag()` + deterministic fallback | `backend/services/market_rag.py` | ✅ |
 | **T3.3** - `POST /api/rag/check-nuances` | `backend/routes/rag.py` | ✅ |
+| **T4.1** - `geocode_address()`, `calculate_commute_metrics()` | `backend/services/commute_service.py` | ✅ |
+| **T4.2** - `normalize_to_monthly()`, `calculate_true_cost()` | `backend/services/true_cost_engine.py` | ✅ |
+| Stage 4 demo endpoint `POST /api/true-cost/calculate` | `backend/routes/cost.py` | ✅ |
 | **R3.1** - structured input errors | `backend/routes/listings.py` | ✅ |
 | **R3.2** - `503`/`502` without mock data; RAG falls back to rules | `backend/routes/*.py` | ✅ |
 | Database skeleton: the 6 tables from spec section 2 | `backend/models.py`, `backend/database.py` | ✅ |
 | FastAPI + static demo page (English UI) | `backend/app.py`, `frontend/` | ✅ |
-| Tests | `tests/` | ✅ 142 passed |
+| Tests | `tests/` | ✅ 216 passed |
 
 ### Deliberately not here yet
 
-- True Cost Engine and commute routes (Stage 4);
 - Red Flag Radar, Deal Score, Data Confidence (Stage 5);
 - full project and comparison REST API (Stage 6);
 - scatter chart, sliders, and comparison table (Stage 7);
@@ -67,19 +71,22 @@ flathunt/
 │   ├── schemas.py                  # Pydantic contracts + JSON Schemas (T2.1, T3.2)
 │   ├── routes/
 │   │   ├── listings.py             # validate, extract-image, extract
-│   │   └── rag.py                  # POST /api/rag/check-nuances (T3.3)
+│   │   ├── rag.py                  # POST /api/rag/check-nuances (T3.3)
+│   │   └── cost.py                 # POST /api/true-cost/calculate (Stage 4)
 │   └── services/
 │       ├── input_cleaner.py        # T1.2: validation, cleaning, photo pipeline
 │       ├── vision_extractor.py     # photo → text through the vision model
 │       ├── qwen_extractor.py       # T2.2: prompt, call, retry, JSON Schema
 │       ├── evidence_validator.py   # T2.3: quote checks, dropping hallucinations
-│       └── market_rag.py           # T3.2: grounded RAG engine
+│       ├── market_rag.py           # T3.2: grounded RAG engine
+│       ├── commute_service.py      # T4.1: geocoding, routes, commute maths
+│       └── true_cost_engine.py     # T4.2: C_monthly, C_move, C_annual, C_time, C_economic
 ├── knowledge_base/
 │   ├── kb_market_nuances.json      # T3.1: 15 local-nuance cards
 │   └── markets/
 │       └── tbilisi_ge.json         # the only supported market
 ├── frontend/
-│   ├── index.html                  # text check, AI audit, RAG panel, photo upload
+│   ├── index.html                  # text check, AI audit, RAG + true cost panels, photo upload
 │   └── css/styles.css
 └── tests/
     ├── test_config.py
@@ -91,6 +98,9 @@ flathunt/
     ├── test_evidence_validator.py
     ├── test_market_rag.py
     ├── test_rag_api.py
+    ├── test_commute_service.py
+    ├── test_true_cost_engine.py
+    ├── test_true_cost_api.py
     └── test_api.py
 ```
 
@@ -134,6 +144,14 @@ VISION_TIMEOUT_SEC=60
 VISION_MAX_RETRIES=1
 ```
 
+### Commute routes (optional)
+
+Addresses are geocoded with OpenStreetMap Nominatim (free, no key). Walking,
+car and bike routes use OpenRouteService when `OPENROUTESERVICE_API_KEY` is set;
+without it, and always for public transport, travel time is estimated from
+straight-line distance at the market's average speed (transit 18 km/h, walking
+4.5 km/h) and labelled `estimated_distance`.
+
 Open:
 
 - site - <http://127.0.0.1:8000/>
@@ -149,7 +167,7 @@ On first start `flathunt.db` is created in the `flathunt/` root (override with
 python -m pytest -q
 ```
 
-Expected result: `142 passed`. Tests never touch the network: Qwen and the
+Expected result: `216 passed`. Tests never touch the network: Qwen and the
 vision model are replaced by fakes, and the vision model is switched off by
 default in tests so a real key in `.env` is never used.
 
@@ -165,8 +183,8 @@ broken it returns `503` and `status="degraded"` instead of claiming `ok`.
 ```json
 {
   "status": "ok",
-  "stage": 3,
-  "version": "0.3.0",
+  "stage": 4,
+  "version": "0.4.0",
   "default_market": "tbilisi_ge",
   "database": "ok",
   "market": "ok",
@@ -305,6 +323,53 @@ How it works:
 | broken knowledge base file | `500` | `RAG_KB_ERROR` |
 | Qwen unavailable | `200` | none: rule-based fallback results |
 
+### `POST /api/true-cost/calculate` (Stage 4)
+
+Stateless: geocodes the flat and your places, computes commute metrics, then
+runs the True Cost Engine. Pass the `extraction` object from
+`/api/listings/extract` as `extracted_fields` (corrected values may be marked
+`user_verified: true`).
+
+```json
+{
+  "extracted_fields": { "rent": {...}, "deposit": {...}, "utilities": {...}, "agency_fee": {...}, "advance_payment": {...} },
+  "listing_address": "Chavchavadze Ave 37",
+  "user_points": [
+    {"label": "University", "address": "Free University", "trips_per_week": 5, "transport_mode": "transit"}
+  ],
+  "hour_value": 10
+}
+```
+
+Formulas (spec T4.1–T4.2):
+
+| Value | Formula |
+|---|---|
+| Commute hours / month | `sum(minutes_one_way * 2 * trips_per_week * 4.33 / 60)` |
+| Transit cost / month | `min(sum(trips * 2 * 4.33 * ticket), monthly_pass)`; walking is free, car/bike are not capped |
+| `C_monthly` | `Rent + Utilities + Fees_monthly + Transport` |
+| `C_move` | `Deposit + AdvanceRent + AgencyFee + OtherUpfront`, split into refundable deposit, last month prepaid, advance rent, non-refundable |
+| `C_annual` | `12 * C_monthly + non-refundable one-off costs` (the refundable deposit is **not** a cost) |
+| `C_time` | `H_commute * V_hour` (0 with a note when the route is unknown or `V_hour = 0`) |
+| `C_economic` | `C_monthly + C_time` |
+
+Rules the engine enforces:
+
+- **Unknown is never 0.** Missing utilities, fees or deposits go to
+  `unknown_items`; `known_total` sums only what is known, and the UI shows
+  "+ unknown".
+- **No double counting.** "Pay first and last month" with the last month
+  prepaid instead of a deposit costs 2 months of rent at move-in, not 3.
+- **No invented minutes.** If the flat's location is unknown, commute and
+  transport are `null` / unknown. With no places added, commute is genuinely 0
+  (`route_confidence="no_destinations"`).
+
+| Situation | HTTP | `error_code` |
+|---|---|---|
+| unknown market | `404` | `MARKET_NOT_FOUND` |
+| bad input (negative hour value, unknown transport mode) | `422` | validation error / `INVALID_COST_INPUT` |
+| geocoder down | `200` | none: location reported as `api_error`, commute unknown |
+
 ---
 
 ## Validation error codes
@@ -356,6 +421,9 @@ the garbage check runs before the length check, as in the spec example.
 - The AI audit needs `QWEN_API_KEY`. Without a key, text checks and the RAG
   fallback still work and `/api/listings/extract` returns a clear `503`.
 - Photo reading needs a model that accepts images, or Tesseract as a fallback.
+- Public transport time is a distance-based estimate at an average city speed
+  (no free transit routing API); it is labelled `estimated_distance`.
+- Nominatim allows about one request per second; results are cached in memory.
 - The Evidence Validator checks that a quote **exists**, not the model's
   arithmetic; that is covered by the Stage 8 evaluation and the True Cost Engine.
 - **The RAG module describes common market practices and everyday risks. It is

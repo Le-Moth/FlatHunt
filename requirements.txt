@@ -11,6 +11,8 @@ pytesseract>=0.3.13,<1.0
 openai>=1.50,<3.0
 jsonschema>=4.23,<5.0
 
-# Tests. Evaluation dependencies are added in Stage 8.
+# Stage 4: geocoding (Nominatim) and routing (OpenRouteService)
 httpx>=0.27,<1.0
+
+# Tests. Evaluation dependencies are added in Stage 8.
 pytest>=8.3,<9.0

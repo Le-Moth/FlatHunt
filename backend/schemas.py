@@ -346,3 +346,45 @@ def get_rag_verification_schema() -> dict[str, Any]:
             }
         },
     }
+
+
+# ---------------------------------------------------------------- Stage 4
+
+
+class Coordinates(BaseModel):
+    lat: float = Field(..., ge=-90, le=90)
+    lon: float = Field(..., ge=-180, le=180)
+
+
+class UserPointInput(BaseModel):
+    label: str = Field(..., min_length=1, max_length=80)
+    address: str | None = Field(default=None, max_length=300)
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lon: float | None = Field(default=None, ge=-180, le=180)
+    trips_per_week: float = Field(default=5, ge=0, le=50)
+    transport_mode: Literal["transit", "walk", "car", "bike"] = "transit"
+    ticket_cost: float | None = Field(
+        default=None,
+        ge=0,
+        description="Cost of one trip; defaults to the market's transit ticket.",
+    )
+
+
+class TrueCostRequest(BaseModel):
+    extracted_fields: dict[str, Any] = Field(
+        ...,
+        description="The 'extraction' object from /api/listings/extract, optionally with user corrections.",
+    )
+    listing_address: str | None = Field(default=None, max_length=300)
+    listing_coords: Coordinates | None = None
+    user_points: list[UserPointInput] = Field(default_factory=list, max_length=10)
+    hour_value: float = Field(default=0.0, ge=0, description="What one hour of your time is worth.")
+    market_id: str | None = Field(default=None, max_length=64)
+
+
+class TrueCostResponse(BaseModel):
+    market_id: str
+    currency: str | None
+    listing_location: dict[str, Any]
+    commute: dict[str, Any]
+    true_cost: dict[str, Any]

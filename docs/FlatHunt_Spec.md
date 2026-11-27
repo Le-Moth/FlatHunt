@@ -322,6 +322,8 @@ The project is split into **8 stages (subtasks)**. Within each stage every funct
     2. Monthly hours: `H_commute = sum((minutes_one_way * 2 * trips_per_week * 4.33) / 60)`.
     3. Monthly transport cost: `min(sum(trips_per_week * 2 * 4.33 * ticket_cost), monthly_pass_cost)`.
     4. If the listing has no address, returns `route_confidence="unknown"` and `null` instead of invented minutes.
+    5. If the user has not added any places yet, returns `route_confidence="no_destinations"` with 0 hours and 0 cost (a genuine zero, not an unknown).
+    6. Public transport has no free routing API, so transit time is always the distance estimate; the monthly-pass cap applies to transit only.
   - **Check:** Manual formula check on 2 places (university 5 times/week + gym 3 times/week).
 
 #### Subtask T4.2 - True cost calculator (True Cost Engine)
