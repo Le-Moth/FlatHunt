@@ -1,4 +1,4 @@
-"""Точка входа FastAPI: API этапа 1 и статика сайта."""
+"""Точка входа FastAPI: API этапов 1–2 и статика сайта."""
 
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ from backend.database import get_engine, init_db
 from backend.routes.listings import router as listings_router
 from backend.schemas import HealthResponse
 
-APP_VERSION = "0.1.0"
-STAGE = 1
+APP_VERSION = "0.2.0"
+STAGE = 2
 
 
 @asynccontextmanager
@@ -30,7 +30,8 @@ app = FastAPI(
     version=APP_VERSION,
     description=(
         "FlatHunt — Your True Cost of Renting. "
-        "Этап 1: каркас, SQLite, конфиг рынка и защита входных данных (R3.1)."
+        "Этап 1: каркас, SQLite и защита входных данных (R3.1). "
+        "Этап 2: Qwen 3.8 27B, строгая JSON Schema и Evidence Validator (R3.2)."
     ),
     lifespan=lifespan,
 )

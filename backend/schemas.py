@@ -1,12 +1,12 @@
-"""Pydantic-схемы этапа 1.
+"""Pydantic-контракты и JSON Schema этапов 1–2.
 
-Схема извлечения для Qwen появится на этапе 2; здесь только контракты
-валидации ввода и загрузки изображений.
+Здесь собраны схемы валидации ввода, загрузки изображений и строгая JSON
+Schema ответа Qwen 3.8 27B (T2.1).
 """
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -53,3 +53,229 @@ class HealthResponse(BaseModel):
     market: Literal["ok", "error"]
     market_error: str | None = None
     database_error: str | None = None
+
+
+class ExtractListingRequest(BaseModel):
+    raw_text: str = Field(
+        ...,
+        max_length=50_000,
+        description="Текст объявления ровно в том виде, в котором его вставил пользователь.",
+    )
+    market_id: str | None = Field(
+        default=None,
+        max_length=64,
+        description="Рынок; по умолчанию берётся FLATHUNT_DEFAULT_MARKET.",
+    )
+
+
+class ExtractListingResponse(BaseModel):
+    market_id: str
+    model: str
+    validation: ListingValidationResult
+    normalized: NormalizedListing
+    extraction: dict[str, Any]
+
+
+def get_qwen_extraction_schema() -> dict[str, Any]:
+    """Строгая JSON Schema ответа Qwen 3.8 27B (T2.1).
+
+    Схема требует все поля явно, даже если значение неизвестно: модель должна
+    вернуть null/unknown, а не пропустить поле. additionalProperties=False
+    не даёт модели добавлять «удобные» поля, которые потом некуда сохранять.
+    """
+    nullable_number = {"type": ["number", "null"], "minimum": 0}
+    nullable_string = {"type": ["string", "null"]}
+    evidence = {"type": ["string", "null"]}
+    generic_status = {
+        "type": "string",
+        "enum": ["confirmed", "unknown", "conflict"],
+    }
+
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": False,
+        "required": [
+            "rent",
+            "deposit",
+            "utilities",
+            "agency_fee",
+            "advance_payment",
+            "contract_terms",
+            "realtor_signals",
+            "amenities",
+            "contradictions",
+            "raw_risks",
+        ],
+        "properties": {
+            "rent": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["amount", "currency", "period", "status", "evidence"],
+                "properties": {
+                    "amount": nullable_number,
+                    "currency": {
+                        "type": ["string", "null"],
+                        "minLength": 1,
+                        "maxLength": 8,
+                    },
+                    "period": {
+                        "type": ["string", "null"],
+                        "enum": ["month", "week", "day", None],
+                    },
+                    "status": generic_status,
+                    "evidence": evidence,
+                },
+            },
+            "deposit": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["amount", "multiplier_months", "type", "status", "evidence"],
+                "properties": {
+                    "amount": nullable_number,
+                    "multiplier_months": nullable_number,
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "refundable_deposit",
+                            "last_month_payment",
+                            "negotiable",
+                            "none",
+                            "unknown",
+                        ],
+                    },
+                    "status": generic_status,
+                    "evidence": evidence,
+                },
+            },
+            "utilities": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["status", "amount", "evidence"],
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "enum": ["included", "excluded", "partial", "unknown"],
+                    },
+                    "amount": nullable_number,
+                    "evidence": evidence,
+                },
+            },
+            "agency_fee": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["status", "amount", "percent_of_rent", "evidence"],
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "enum": ["included", "excluded", "none", "unknown"],
+                    },
+                    "amount": nullable_number,
+                    "percent_of_rent": {
+                        "type": ["number", "null"],
+                        "minimum": 0,
+                        "maximum": 200,
+                    },
+                    "evidence": evidence,
+                },
+            },
+            "advance_payment": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["months_required", "amount", "status", "evidence"],
+                "properties": {
+                    "months_required": nullable_number,
+                    "amount": nullable_number,
+                    "status": generic_status,
+                    "evidence": evidence,
+                },
+            },
+            "contract_terms": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": [
+                    "min_term_months",
+                    "formal_contract",
+                    "payment_method",
+                    "evidence",
+                ],
+                "properties": {
+                    "min_term_months": nullable_number,
+                    "formal_contract": {
+                        "type": "string",
+                        "enum": ["yes", "no", "unclear"],
+                    },
+                    "payment_method": {
+                        "type": "string",
+                        "enum": ["cash_only", "bank", "any", "unknown"],
+                    },
+                    "evidence": evidence,
+                },
+            },
+            "realtor_signals": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["listed_by", "hidden_agent_phrases", "evidence"],
+                "properties": {
+                    "listed_by": {
+                        "type": "string",
+                        "enum": ["owner", "agent", "unclear"],
+                    },
+                    "hidden_agent_phrases": {
+                        "type": "array",
+                        "items": {"type": "string", "minLength": 1},
+                        "maxItems": 20,
+                    },
+                    "evidence": evidence,
+                },
+            },
+            "amenities": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["area_sqm", "noise_info", "pets_allowed", "evidence_list"],
+                "properties": {
+                    "area_sqm": nullable_number,
+                    "noise_info": nullable_string,
+                    "pets_allowed": {"type": ["boolean", "null"]},
+                    "evidence_list": {
+                        "type": "array",
+                        "items": {"type": "string", "minLength": 1},
+                        "maxItems": 20,
+                    },
+                },
+            },
+            "contradictions": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["field", "quote_a", "quote_b", "explanation"],
+                    "properties": {
+                        "field": {"type": "string", "minLength": 1},
+                        "quote_a": {"type": "string", "minLength": 1},
+                        "quote_b": {"type": "string", "minLength": 1},
+                        "explanation": {"type": "string", "minLength": 1},
+                    },
+                },
+            },
+            "raw_risks": {
+                "type": "array",
+                "maxItems": 30,
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["type", "severity", "evidence", "explanation"],
+                    "properties": {
+                        "type": {"type": "string", "minLength": 1},
+                        "severity": {
+                            "type": "string",
+                            "enum": ["low", "medium", "high"],
+                        },
+                        "evidence": {"type": "string", "minLength": 1},
+                        "explanation": {"type": "string", "minLength": 1},
+                    },
+                },
+            },
+        },
+    }

@@ -8,6 +8,11 @@ from PIL import Image
 
 from backend import database
 from backend.config import get_settings
+from backend.services.qwen_extractor import (
+    AIInvalidSchemaError,
+    AIServiceUnavailableError,
+)
+from conftest import VALID_LISTING, make_valid_extraction
 
 VALID_RU = (
     "Сдаётся светлая 2-комнатная квартира в Тбилиси, район Ваке. "
@@ -41,7 +46,7 @@ def test_health_reports_ok(client: TestClient):
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["stage"] == 1
+    assert body["stage"] == 2
     assert body["database"] == "ok"
     assert body["market"] == "ok"
     assert body["default_market"] == "tbilisi_ge"
@@ -130,6 +135,98 @@ def test_extract_image_success(client: TestClient, monkeypatch):
     assert body["text"] == VALID_RU
     assert body["validation"]["is_valid"] is True
     assert body["normalized"]["detected_language"] == "ru"
+
+
+def test_extract_runs_qwen_and_evidence_validator(client: TestClient, monkeypatch):
+    monkeypatch.setattr(
+        "backend.routes.listings.call_qwen_api",
+        lambda _messages, **_kwargs: make_valid_extraction(),
+    )
+
+    response = client.post("/api/listings/extract", json={"raw_text": VALID_LISTING})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["market_id"] == "tbilisi_ge"
+    assert body["model"] == "qwen/qwen3.8-27b"
+    assert body["validation"]["is_valid"] is True
+    assert body["extraction"]["rent"]["amount"] == 1200
+    assert body["extraction"]["rent"]["quote_verified"] is True
+    assert body["extraction"]["warnings"] == []
+
+
+def test_extract_drops_hallucinated_amount(client: TestClient, monkeypatch):
+    extraction = make_valid_extraction()
+    extraction["rent"] = {
+        "amount": 999,
+        "currency": "USD",
+        "period": "month",
+        "status": "confirmed",
+        "evidence": "999 USD в месяц",
+    }
+    monkeypatch.setattr(
+        "backend.routes.listings.call_qwen_api", lambda _messages, **_kwargs: extraction
+    )
+
+    response = client.post("/api/listings/extract", json={"raw_text": VALID_LISTING})
+
+    assert response.status_code == 200
+    rent = response.json()["extraction"]["rent"]
+    assert rent["amount"] is None
+    assert rent["status"] == "unknown"
+    assert rent["quote_verified"] is False
+
+
+def test_extract_rejects_garbage_before_calling_ai(client: TestClient, monkeypatch):
+    calls: list[int] = []
+    monkeypatch.setattr(
+        "backend.routes.listings.call_qwen_api",
+        lambda _messages, **_kwargs: calls.append(1) or make_valid_extraction(),
+    )
+
+    response = client.post(
+        "/api/listings/extract", json={"raw_text": "asdfghjkl 12345 !!!"}
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["error_code"] == "UNUSABLE_CONTENT"
+    assert calls == []
+
+
+def test_extract_returns_404_for_unknown_market(client: TestClient):
+    response = client.post(
+        "/api/listings/extract",
+        json={"raw_text": VALID_LISTING, "market_id": "atlantis_xx"},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["error_code"] == "MARKET_NOT_FOUND"
+
+
+def test_extract_returns_503_when_ai_is_unavailable(client: TestClient, monkeypatch):
+    def boom(_messages, **_kwargs):
+        raise AIServiceUnavailableError("Qwen недоступен после 3 попыток.")
+
+    monkeypatch.setattr("backend.routes.listings.call_qwen_api", boom)
+
+    response = client.post("/api/listings/extract", json={"raw_text": VALID_LISTING})
+
+    assert response.status_code == 503
+    detail = response.json()["detail"]
+    assert detail["error_code"] == "AI_SERVICE_UNAVAILABLE"
+    assert detail["retryable"] is True
+
+
+def test_extract_returns_502_on_schema_violation(client: TestClient, monkeypatch):
+    def boom(_messages, **_kwargs):
+        raise AIInvalidSchemaError("Ответ Qwen не соответствует JSON Schema.")
+
+    monkeypatch.setattr("backend.routes.listings.call_qwen_api", boom)
+
+    response = client.post("/api/listings/extract", json={"raw_text": VALID_LISTING})
+
+    assert response.status_code == 502
+    assert response.json()["detail"]["error_code"] == "AI_INVALID_SCHEMA"
 
 
 def test_frontend_is_served(client: TestClient):

@@ -49,9 +49,14 @@ class Settings:
     max_image_bytes: int
     ocr_languages: str
     ocr_timeout_sec: int
+    qwen_api_key: str
+    qwen_base_url: str
+    qwen_model: str
+    qwen_timeout_sec: int
+    qwen_max_retries: int
 
 
-def _env_int(name: str, default: int) -> int:
+def _env_int(name: str, default: int, *, minimum: int = 1) -> int:
     raw = os.getenv(name)
     if raw is None or not raw.strip():
         return default
@@ -59,8 +64,8 @@ def _env_int(name: str, default: int) -> int:
         value = int(raw)
     except ValueError as exc:
         raise ValueError(f"{name} должен быть целым числом, получено: {raw!r}") from exc
-    if value <= 0:
-        raise ValueError(f"{name} должен быть больше нуля, получено: {value}")
+    if value < minimum:
+        raise ValueError(f"{name} должен быть >= {minimum}, получено: {value}")
     return value
 
 
@@ -84,6 +89,20 @@ def get_settings() -> Settings:
         max_image_bytes=_env_int("FLATHUNT_MAX_IMAGE_BYTES", 10 * 1024 * 1024),
         ocr_languages=os.getenv("FLATHUNT_OCR_LANGS", "eng+rus").strip() or "eng+rus",
         ocr_timeout_sec=_env_int("FLATHUNT_OCR_TIMEOUT_SEC", 30),
+        qwen_api_key=(
+            os.getenv("QWEN_API_KEY", "").strip()
+            or os.getenv("GROQ_API_KEY", "").strip()
+        ),
+        qwen_base_url=(
+            os.getenv("QWEN_BASE_URL", "https://api.groq.com/openai/v1").strip()
+            or "https://api.groq.com/openai/v1"
+        ).rstrip("/"),
+        qwen_model=(
+            os.getenv("QWEN_MODEL", "qwen/qwen3.8-27b").strip()
+            or "qwen/qwen3.8-27b"
+        ),
+        qwen_timeout_sec=_env_int("QWEN_TIMEOUT_SEC", 25),
+        qwen_max_retries=_env_int("QWEN_MAX_RETRIES", 2, minimum=0),
     )
 
 

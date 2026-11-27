@@ -691,6 +691,130 @@ textarea:focus {
   overflow-wrap: anywhere;
 }
 
+/* ---------- stage 2: AI extraction ---------- */
+
+.ai-panel {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.ai-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.ai-panel-head h3 {
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+
+.ai-panel-head .eyebrow {
+  margin-bottom: 3px;
+}
+
+.ai-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.ai-grid div {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+}
+
+.ai-grid dt {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ai-grid dd {
+  margin: 4px 0 0;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.ai-section {
+  margin-top: 14px;
+}
+
+.ai-section h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  letter-spacing: 0.01em;
+}
+
+.ai-line {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.ai-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-list li {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  color: var(--ink-soft);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.ai-list li strong {
+  color: var(--ink);
+}
+
+.ai-list li.risk-high {
+  border-color: #f3c0bb;
+  background: var(--danger-soft);
+}
+
+.ai-list li.risk-medium {
+  border-color: #f0d6ac;
+  background: var(--warn-soft);
+}
+
+.ai-list li.warning-row {
+  border-color: #f0d6ac;
+  background: #fffaf2;
+}
+
+.ai-list li.muted-row {
+  color: var(--muted);
+  border-style: dashed;
+}
+
+.ai-evidence {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
 .is-hidden {
   display: none !important;
 }
@@ -837,7 +961,8 @@ textarea:focus {
     padding: 20px;
   }
 
-  .metrics {
+  .metrics,
+  .ai-grid {
     grid-template-columns: 1fr;
   }
 
