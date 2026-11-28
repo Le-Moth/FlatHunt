@@ -168,3 +168,86 @@ def test_benchmark_metrics_and_cost(monkeypatch):
     assert flaky["json_validity"] == 0.75
     assert flaky["cost_per_listing_usd"] is None  # no price given: never guessed
     assert len(flaky["errors"]) == 2
+
+
+# ------------------------------------------- free-tier runs, files for reviewers
+
+
+def test_benchmark_sample_file_is_the_committed_25():
+    sample = load_dataset(run_model_benchmark.SAMPLE)
+    by_id = {row["id"]: row for row in DATASET}
+    assert len(sample) == 25
+    assert all(row == by_id[row["id"]] for row in sample)  # same listings and labels as the 100
+    assert sample == stratified_sample(DATASET, 25)
+    assert {row["category"] for row in sample} == {row["category"] for row in DATASET}
+
+
+def test_accuracy_waits_on_rate_limit_then_continues(tmp_path):
+    from backend.services.qwen_extractor import AIServiceUnavailableError
+
+    rows = stratified_sample(DATASET, 4)
+    calls = {"n": 0}
+
+    def flaky(row, _market):
+        calls["n"] += 1
+        if calls["n"] == 2:  # one 429-like failure on the second listing
+            raise AIServiceUnavailableError("rate limited")
+        return oracle_response(row)
+
+    waits: list[float] = []
+    report = run_accuracy_eval.evaluate_full_dataset(
+        run_accuracy_eval.DATASET, limit=4, use_rag=False, model=flaky,
+        wait_on_limit_sec=30, pause_sec=5, sleep=waits.append,
+        checkpoint=tmp_path / "cp.jsonl",
+    )
+    assert report["summary"]["financial_accuracy"] == 1.0
+    assert 30 in waits and waits.count(5) == len(rows) - 1
+    assert len((tmp_path / "cp.jsonl").read_text(encoding="utf-8").splitlines()) == 4
+
+
+def test_accuracy_stops_after_too_many_waits_and_resumes(tmp_path):
+    from backend.services.qwen_extractor import AIServiceUnavailableError
+
+    state = {"down_after": 2, "calls": 0}
+
+    def model(row, _market):
+        state["calls"] += 1
+        if state["down_after"] is not None and state["calls"] > state["down_after"]:
+            raise AIServiceUnavailableError("down")
+        return oracle_response(row)
+
+    checkpoint = tmp_path / "cp.jsonl"
+    kwargs = dict(limit=5, use_rag=False, model=model, wait_on_limit_sec=1, max_waits=2,
+                  sleep=lambda _s: None, checkpoint=checkpoint)
+    with pytest.raises(AIServiceUnavailableError):
+        run_accuracy_eval.evaluate_full_dataset(run_accuracy_eval.DATASET, **kwargs)
+    assert len(checkpoint.read_text(encoding="utf-8").splitlines()) == 2  # finished listings kept
+
+    state.update(down_after=None, calls=0)
+    report = run_accuracy_eval.evaluate_full_dataset(run_accuracy_eval.DATASET, resume=True, **kwargs)
+    assert state["calls"] == 3  # only the 3 unfinished listings were re-run
+    assert report["summary"]["listings"] == 5
+    assert report["summary"]["financial_accuracy"] == 1.0
+
+
+def test_accuracy_detail_tables(tmp_path):
+    report = run_accuracy_eval.evaluate_full_dataset(
+        run_accuracy_eval.DATASET, limit=6, use_rag=False, model=lambda row, _m: oracle_response(row))
+    listing_csv, field_csv = run_accuracy_eval.write_details(report, tmp_path)
+    assert len(listing_csv.read_text(encoding="utf-8").splitlines()) == 7
+    fields = field_csv.read_text(encoding="utf-8").splitlines()
+    assert fields[0] == "id,category,field,ok,model_value,gold_value"
+    assert len(fields) > 6 * 10
+
+
+def test_benchmark_writes_details_and_pauses(tmp_path, monkeypatch):
+    monkeypatch.setattr(run_model_benchmark, "_client", lambda: FakeClient())
+    pauses: list[float] = []
+    report = run_model_benchmark.benchmark_models(
+        run_model_benchmark.SAMPLE, ["good"], limit=4, pause_sec=10, sleep=pauses.append)
+    assert pauses == [10] * 4
+    run_model_benchmark.write_outputs(report, tmp_path)
+    details = (tmp_path / "model_benchmark_details.csv").read_text(encoding="utf-8").splitlines()
+    assert details[0].startswith("model,id,category,json_valid,field,ok")
+    assert all(line.startswith("good,") for line in details[1:])
+    assert "benchmark_sample_25.jsonl" in (tmp_path / "model_benchmark.md").read_text(encoding="utf-8")

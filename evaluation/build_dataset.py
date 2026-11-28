@@ -35,6 +35,10 @@ import sys
 from pathlib import Path
 
 OUT = Path(__file__).resolve().parent / "dataset_100_labeled.jsonl"
+# The fixed 25 listings every model is compared on (A1.2): a stratified,
+# deterministic subset of the 100, kept as its own file for reviewers.
+BENCH_OUT = Path(__file__).resolve().parent / "benchmark_sample_25.jsonl"
+BENCH_SIZE = 25
 SEED = 20261128
 
 EN_DISTRICTS = ["Vake", "Saburtalo", "Vera", "Mtatsminda", "Didube", "Isani", "Nadzaladevi", "Ortachala", "Sololaki", "Gldani"]
@@ -381,16 +385,21 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="Fail if the file differs from a fresh build.")
     args = parser.parse_args(argv)
-    content = dump(build())
+    from evaluation.metrics import stratified_sample  # local import: metrics imports the backend
+
+    rows = build()
+    files = {OUT: dump(rows), BENCH_OUT: dump(stratified_sample(rows, BENCH_SIZE))}
     if args.check:
-        current = OUT.read_text(encoding="utf-8") if OUT.exists() else ""
-        if current != content:
-            print("dataset_100_labeled.jsonl is out of date: run python -m evaluation.build_dataset")
+        stale = [path.name for path, content in files.items()
+                 if not path.exists() or path.read_text(encoding="utf-8") != content]
+        if stale:
+            print(f"{', '.join(stale)} out of date: run python -m evaluation.build_dataset")
             return 1
-        print("dataset is current")
+        print("dataset and benchmark sample are current")
         return 0
-    OUT.write_text(content, encoding="utf-8")
-    print(f"wrote {OUT.name}: 100 listings")
+    for path, content in files.items():
+        path.write_text(content, encoding="utf-8")
+    print(f"wrote {OUT.name} (100 listings) and {BENCH_OUT.name} ({BENCH_SIZE} listings)")
     return 0
 
 

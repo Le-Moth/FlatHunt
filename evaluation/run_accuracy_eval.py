@@ -69,12 +69,23 @@ def evaluate_full_dataset(
     model: Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]] | None = None,
     market_id: str = "tbilisi_ge",
     progress: bool = False,
+    pause_sec: float = 0.0,
+    wait_on_limit_sec: float = 60.0,
+    max_waits: int = 5,
+    checkpoint: Path | None = None,
+    resume: bool = False,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
     """Run the pipeline on the dataset and return {"summary", "results"}.
 
     model(row, market_config) must return the raw model JSON; it defaults to
     the live Qwen call. Pass evaluation.metrics.oracle_response wrapped as a
     model to check the harness without the network.
+
+    Free-tier friendly: pause_sec between listings; when the model is
+    unavailable (rate limit, outage) wait wait_on_limit_sec and retry the same
+    listing up to max_waits times before stopping. Each finished listing is
+    appended to `checkpoint`; with resume=True those listings are not re-run.
     """
     rows = load_dataset(dataset_path)
     if limit:
@@ -82,30 +93,97 @@ def evaluate_full_dataset(
     market = load_market_config(market_id)
     model = model or _live_model
 
+    done: dict[str, dict[str, Any]] = {}
+    if checkpoint is not None:
+        checkpoint.parent.mkdir(parents=True, exist_ok=True)
+        if resume and checkpoint.exists():
+            wanted = {row["id"] for row in rows}
+            for line in checkpoint.read_text(encoding="utf-8").splitlines():
+                if line.strip():
+                    item = json.loads(line)
+                    if item["id"] in wanted:
+                        done[item["id"]] = item
+        elif checkpoint.exists():
+            checkpoint.unlink()
+
     results: list[dict[str, Any]] = []
-    latencies: list[float] = []
     for index, row in enumerate(rows, start=1):
-        started = time.perf_counter()
-        try:
-            raw = model(row, market)
-        except AIInvalidSchemaError as exc:
-            results.append({**score_listing(row, None, None), "error": str(exc)})
+        if row["id"] in done:
+            results.append(done[row["id"]])
             continue
-        except AIServiceUnavailableError:
-            raise  # an outage says nothing about accuracy: stop and tell the user
-        latencies.append(time.perf_counter() - started)
-        extraction = sanitize_and_validate_extraction(row["text"], raw)
-        nuances = None
-        if use_rag:
-            docs = retrieve_relevant_nuances(row["text"], extraction, market_id)
-            nuances = verify_nuances_with_qwen_rag(row["text"], docs)
-        results.append(score_listing(row, raw, extraction, nuances))
+        waits = 0
+        while True:
+            started = time.perf_counter()
+            try:
+                raw = model(row, market)
+                result = None
+                break
+            except AIInvalidSchemaError as exc:
+                result = {**score_listing(row, None, None), "error": str(exc)}
+                break
+            except AIServiceUnavailableError:
+                # A rate limit or outage says nothing about accuracy: wait, or stop.
+                waits += 1
+                if waits > max_waits:
+                    raise
+                if progress:
+                    print(f"  model unavailable, waiting {wait_on_limit_sec:.0f} s ({waits}/{max_waits})", file=sys.stderr)
+                sleep(wait_on_limit_sec)
+        if result is None:
+            latency = time.perf_counter() - started
+            extraction = sanitize_and_validate_extraction(row["text"], raw)
+            nuances = None
+            if use_rag:
+                docs = retrieve_relevant_nuances(row["text"], extraction, market_id)
+                nuances = verify_nuances_with_qwen_rag(row["text"], docs)
+            result = score_listing(row, raw, extraction, nuances)
+            result["latency_sec"] = round(latency, 3)
+            result["rag_sources"] = sorted({n.get("source") for n in nuances or []})
+        results.append(result)
+        if checkpoint is not None:
+            with checkpoint.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(result, ensure_ascii=False) + "\n")
         if progress:
             print(f"  [{index}/{len(rows)}] {row['id']} {row['category']}", file=sys.stderr)
+        if pause_sec and index < len(rows):
+            sleep(pause_sec)
 
     summary = aggregate(results)
+    latencies = [r["latency_sec"] for r in results if r.get("latency_sec") is not None]
     summary["avg_latency_sec"] = (sum(latencies) / len(latencies)) if latencies else None
+    # RAG falls back to rules when the model is rate-limited: report how often.
+    summary["rag_rule_fallback_listings"] = sum(1 for r in results if "rag_rule_fallback" in (r.get("rag_sources") or []))
     return {"summary": summary, "results": results}
+
+
+def write_details(report: dict[str, Any], out: Path, suffix: str = "") -> tuple[Path, Path]:
+    """Per-listing and per-field tables, so every number can be re-checked."""
+    import csv
+
+    listing_path = out / f"accuracy_by_listing{suffix}.csv"
+    with listing_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["id", "category", "json_valid", "financial_ok", "financial_total", "unknown_ok",
+                         "unknown_total", "hallucinated_fields", "quotes_verified", "quotes_total",
+                         "conflict_expected_and_found", "rag_missed", "rag_unexpected", "rag_sources", "latency_sec", "error"])
+        for r in report["results"]:
+            writer.writerow([
+                r["id"], r["category"], r["json_valid"],
+                *(r.get("financial") or ("", "")), *(r.get("unknown") or ("", "")),
+                r.get("hallucinated_fields", ""), *(r.get("quotes") or ("", "")),
+                "" if r.get("conflict_hit") is None else r.get("conflict_hit"),
+                " ".join((r.get("rag") or {}).get("missed", [])), " ".join((r.get("rag") or {}).get("extra", [])),
+                " ".join(r.get("rag_sources") or []), r.get("latency_sec", ""), r.get("error", ""),
+            ])
+    field_path = out / f"accuracy_by_field{suffix}.csv"
+    with field_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["id", "category", "field", "ok", "model_value", "gold_value"])
+        for r in report["results"]:
+            for path, field in (r.get("fields") or {}).items():
+                writer.writerow([r["id"], r["category"], path, field["ok"],
+                                 json.dumps(field["pred"], ensure_ascii=False), json.dumps(field["gold"], ensure_ascii=False)])
+    return listing_path, field_path
 
 
 def render_report(report: dict[str, Any], mode: str) -> str:
@@ -116,6 +194,7 @@ def render_report(report: dict[str, Any], mode: str) -> str:
         f"- Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}",
         f"- Mode: **{mode}**",
         f"- Listings: {s['listings']} (synthetic, labelled by construction; see evaluation/build_dataset.py)",
+        "- Every number below can be re-checked in accuracy_by_listing.csv and accuracy_by_field.csv.",
         "",
     ]
     if mode == "oracle":
@@ -146,6 +225,8 @@ def render_report(report: dict[str, Any], mode: str) -> str:
             "> RAG recall is optimistic: the synthetic listings use wording close to the",
             "> knowledge-base triggers. Real listings with other wording will score lower.",
         ]
+    if s.get("rag_rule_fallback_listings"):
+        lines.append(f"- Listings where RAG used its rule fallback (model rate-limited or down): {s['rag_rule_fallback_listings']}")
     if s.get("avg_latency_sec") is not None and mode != "oracle":
         lines.append(f"- Average model latency: {s['avg_latency_sec']:.2f} s per listing")
     lines += ["", "## By category", "", "| Category | Listings | Financial | Unknown handling | Quotes |", "|---|---|---|---|---|"]
@@ -180,6 +261,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-rag", action="store_true", help="Skip the RAG step.")
     parser.add_argument("--oracle", action="store_true", help="Self-check the harness with gold answers (no network).")
     parser.add_argument("--out", default=str(RESULTS_DIR))
+    parser.add_argument("--pause", type=float, default=0.0,
+                        help="Seconds to wait between listings (free tier: try 10-20).")
+    parser.add_argument("--wait-on-limit", type=float, default=60.0,
+                        help="Seconds to wait when the model is rate-limited or down, before retrying.")
+    parser.add_argument("--resume", action="store_true", help="Continue an interrupted run from its checkpoint.")
     args = parser.parse_args(argv)
 
     if not args.oracle and not get_settings().qwen_api_key:
@@ -195,6 +281,9 @@ def main(argv: list[str] | None = None) -> int:
             raise AIServiceUnavailableError("oracle mode: no model calls")
 
         market_rag.call_qwen_json = _offline
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    suffix = "_oracle" if args.oracle else ""
     try:
         report = evaluate_full_dataset(
             args.dataset,
@@ -202,14 +291,16 @@ def main(argv: list[str] | None = None) -> int:
             use_rag=not args.no_rag,
             model=_oracle_model if args.oracle else None,
             progress=True,
+            pause_sec=args.pause,
+            wait_on_limit_sec=args.wait_on_limit,
+            checkpoint=out / f"accuracy_checkpoint{suffix}.jsonl",
+            resume=args.resume,
         )
     except AIServiceUnavailableError as exc:
-        print(f"Stopped: the model is unavailable ({exc}). No partial accuracy is reported.", file=sys.stderr)
+        print(f"Stopped: the model is unavailable ({exc}). Finished listings are saved; "
+              "run again with --resume to continue. No partial accuracy is reported.", file=sys.stderr)
         return 3
-
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    suffix = "_oracle" if args.oracle else ""
+    write_details(report, out, suffix)
     (out / f"accuracy_report{suffix}.md").write_text(render_report(report, "oracle" if args.oracle else mode), encoding="utf-8")
     (out / f"accuracy_results{suffix}.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 

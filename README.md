@@ -66,7 +66,7 @@ There are no mock responses pretending to be them.
 | **R3.2** - `503`/`502` without mock data; RAG falls back to rules | `backend/routes/*.py` | ✅ |
 | Database skeleton: the 6 tables from spec section 2 | `backend/models.py`, `backend/database.py` | ✅ |
 | FastAPI + static demo page (English UI) | `backend/app.py`, `frontend/` | ✅ |
-| Tests | `tests/`, `evaluation/` | ✅ 329 passed + browser run of the full flow |
+| Tests | `tests/`, `evaluation/` | ✅ 342 passed + browser run of the full flow |
 
 ### Deliberately not here yet
 
@@ -127,12 +127,17 @@ flathunt/
 ├── evaluation/
 │   ├── build_dataset.py            # builds the 100 labelled listings
 │   ├── dataset_100_labeled.jsonl   # 100 synthetic listings with gold labels
+│   ├── benchmark_sample_25.jsonl   # the fixed 25 listings every model is compared on
 │   ├── metrics.py                  # scoring + oracle self-check
 │   ├── run_model_benchmark.py      # Function 35 (A1.2)
 │   ├── run_accuracy_eval.py        # Function 36 (A3.1)
 │   ├── test_reliability_r2_r3.py   # Functions 37–42
 │   └── results/                    # reports written by the live runs
+├── start_windows.bat               # one-click start (Windows)
+├── start_mac_linux.sh              # one-click start (macOS / Linux)
+├── scripts/launch.py               # key check, free port, opens the browser
 ├── docs/
+│   ├── QUICKSTART.md               # guide for non-programmers (free Groq key)
 │   ├── FlatHunt_Spec.md            # the specification (English)
 │   ├── A4_review_log.md            # defects caught in AI-written code
 │   └── devpost_kit.md              # V1/V2 templates, demo script, checklist
@@ -159,7 +164,14 @@ flathunt/
 
 ---
 
-## Quick start (Windows)
+## Quick start for non-programmers
+
+Download the ZIP from GitHub, get a free Groq key, and double-click
+**`start_windows.bat`** (Windows) or run **`start_mac_linux.sh`** (Mac/Linux).
+The launcher installs everything, asks for the key once, checks it with Groq,
+and opens the site. Step-by-step guide: [`docs/QUICKSTART.md`](docs/QUICKSTART.md).
+
+## Quick start for developers (Windows)
 
 ```powershell
 cd flathunt
@@ -244,7 +256,7 @@ On first start `flathunt.db` is created in the `flathunt/` root (override with
 python -m pytest -q
 ```
 
-Expected result: `329 passed` (tests/ and evaluation/, all offline). Tests never touch the network: Qwen and the
+Expected result: `342 passed` (tests/ and evaluation/, all offline). Tests never touch the network: Qwen and the
 vision model are replaced by fakes, and the vision model is switched off by
 default in tests so a real key in `.env` is never used.
 
@@ -543,10 +555,21 @@ All commands run from the repository root and use `QWEN_API_KEY`,
 
 | Spec | Command | Output |
 |---|---|---|
-| A3.1 accuracy, 100 listings | `python -m evaluation.run_accuracy_eval` | `accuracy_report.md`, `accuracy_results.json` |
-| A1.2 benchmark, 25 listings × 3 models | `python -m evaluation.run_model_benchmark --models qwen/qwen3.8-27b <open-weight> <hosted> --prices evaluation/prices.json` | `model_benchmark.md`, `.csv` |
+| A3.1 accuracy, 100 listings | `python -m evaluation.run_accuracy_eval --pause 10` (add `--resume` to continue an interrupted run) | `accuracy_report.md`, `accuracy_results.json`, `accuracy_by_listing.csv`, `accuracy_by_field.csv` |
+| A1.2 benchmark, the fixed 25 listings in `evaluation/benchmark_sample_25.jsonl` × 3 models | `python -m evaluation.run_model_benchmark --models qwen/qwen3.8-27b <open-weight> <hosted> --prices evaluation/prices.json --pause 10` | `model_benchmark.md`, `.csv`, `model_benchmark_details.csv` |
 | Models your key can use | `python -m evaluation.run_model_benchmark --list-models` | list |
 | R2/R3 against the real model | `FLATHUNT_LIVE_EVAL=1 pytest evaluation` (PowerShell: `$env:FLATHUNT_LIVE_EVAL=1; pytest evaluation`) | pytest output |
+
+**Free tier.** Groq's free tier has per-minute limits. `--pause` spaces the
+calls; when the model is rate-limited the accuracy run waits (`--wait-on-limit`,
+default 60 s) and retries the same listing, and every finished listing is saved
+so `--resume` continues after an interruption. The report counts listings where
+RAG had to use its rule fallback because the model was limited.
+
+**Everything is re-checkable.** The 100 listings, the 25-listing benchmark
+sample, and the per-listing and per-field result tables are all files in the
+repository (`evaluation/`, `evaluation/results/`). Commit the results of the
+live runs; oracle runs (`*_oracle*`) are git-ignored.
 
 **Targets (A3.1):** financial fields ≥ 95 %, quote accuracy ≥ 98 %, unknown
 handling ≥ 95 %, valid JSON = 100 %. The accuracy script exits with code 1 if a

@@ -6,6 +6,8 @@ field_extraction_accuracy, evidence_accuracy (quotes that really exist),
 hallucination_rate, unknown_detection, json_validity, latency_sec and
 cost_per_listing_usd.
 
+Every model sees the same 25 listings, kept in evaluation/benchmark_sample_25.jsonl.
+
 Usage (from the repository root; uses QWEN_BASE_URL / QWEN_API_KEY):
   python -m evaluation.run_model_benchmark --list-models
   python -m evaluation.run_model_benchmark --models qwen/qwen3.8-27b <open-weight model> <hosted model>
@@ -17,7 +19,9 @@ asks for 1 + 1). Costs are computed only from prices you pass in --prices:
   {"model-id": {"input_per_1m": 0.29, "output_per_1m": 0.59}, ...}
 Without a price the cost is reported as n/a, never guessed.
 
-Writes evaluation/results/model_benchmark.csv and model_benchmark.md.
+Writes evaluation/results/model_benchmark.md, model_benchmark.csv and
+model_benchmark_details.csv (every model x listing x field, for re-checking).
+On the free tier add --pause 10 so the per-minute limits are not hit.
 """
 
 from __future__ import annotations
@@ -48,6 +52,7 @@ from backend.services.qwen_extractor import (
 from evaluation.metrics import DATASET, aggregate, load_dataset, oracle_response, pct, score_listing, stratified_sample
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
+SAMPLE = Path(__file__).resolve().parent / "benchmark_sample_25.jsonl"
 ORACLE = "oracle"
 
 
@@ -57,7 +62,7 @@ def _client() -> OpenAI:
         api_key=settings.qwen_api_key,
         base_url=settings.qwen_base_url,
         timeout=settings.qwen_timeout_sec,
-        max_retries=2,
+        max_retries=5,  # the SDK waits out 429s, honouring Retry-After
     )
 
 
@@ -99,13 +104,21 @@ def benchmark_models(
     dataset_path: str | Path,
     models: list[str],
     *,
-    limit: int = 25,
+    limit: int | None = None,
     prices: dict[str, dict[str, float]] | None = None,
     market_id: str = "tbilisi_ge",
     progress: bool = False,
+    pause_sec: float = 0.0,
+    sleep: Any = time.sleep,
 ) -> dict[str, Any]:
-    """Run every model on the same sample; return per-model metrics and rows."""
-    rows = stratified_sample(load_dataset(dataset_path), limit)
+    """Run every model on the same listings; return per-model metrics and rows.
+
+    dataset_path is used as given (by default the fixed 25-listing sample);
+    limit takes a stratified subset of it.
+    """
+    rows = load_dataset(dataset_path)
+    if limit:
+        rows = stratified_sample(rows, limit)
     market = load_market_config(market_id)
     client = None if all(m == ORACLE for m in models) else _client()
     prices = prices or {}
@@ -131,6 +144,8 @@ def benchmark_models(
             results.append(score_listing(row, call["raw"], extraction))
             if progress:
                 print(f"  {model} [{index}/{len(rows)}] {row['id']}", file=sys.stderr)
+            if pause_sec and model != ORACLE:
+                sleep(pause_sec)
 
         summary = aggregate(results)
         price = prices.get(model)
@@ -193,6 +208,7 @@ def write_outputs(report: dict[str, Any], out_dir: Path) -> tuple[Path, Path]:
         "",
         f"- Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}",
         f"- Sample: {len(report['sample_ids'])} listings, stratified by category: {', '.join(report['sample_ids'])}",
+        "- Listings: evaluation/benchmark_sample_25.jsonl (in the repository). Per-field results: model_benchmark_details.csv.",
         "- Same prompt, JSON Schema, temperature 0 and Evidence Validator for every model.",
         "- Evidence accuracy counts the model's raw quotes that really occur in the listing (before the validator drops the rest).",
         "",
@@ -206,6 +222,20 @@ def write_outputs(report: dict[str, Any], out_dir: Path) -> tuple[Path, Path]:
     for model, data in report["models"].items():
         if data["errors"]:
             md += ["", f"### Errors: {model}", ""] + [f"- {e}" for e in data["errors"][:20]]
+    details_path = out_dir / f"model_benchmark_details{suffix}.csv"
+    with details_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["model", "id", "category", "json_valid", "field", "ok", "model_value", "gold_value",
+                         "quotes_verified", "quotes_total", "error"])
+        for model, data in report["models"].items():
+            for r in data["results"]:
+                verified, total = r.get("quotes") or ("", "")
+                if not r.get("fields"):
+                    writer.writerow([model, r["id"], r["category"], r["json_valid"], "", "", "", "", "", "", r.get("error", "")])
+                for path, field in (r.get("fields") or {}).items():
+                    writer.writerow([model, r["id"], r["category"], r["json_valid"], path, field["ok"],
+                                     json.dumps(field["pred"], ensure_ascii=False),
+                                     json.dumps(field["gold"], ensure_ascii=False), verified, total, ""])
     md_path = out_dir / f"model_benchmark{suffix}.md"
     md_path.write_text("\n".join(md) + "\n", encoding="utf-8")
     return csv_path, md_path
@@ -215,9 +245,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="FlatHunt model benchmark (A1.2).")
     parser.add_argument("--models", nargs="+", default=None,
                         help="Model ids. Default: QWEN_MODEL plus BENCHMARK_MODELS from .env (space-separated).")
-    parser.add_argument("--limit", type=int, default=25)
+    parser.add_argument("--limit", type=int, default=None, help="Optional stratified subset of the sample.")
+    parser.add_argument("--pause", type=float, default=0.0, help="Seconds between calls (free tier: try 10).")
     parser.add_argument("--prices", default=None, help="JSON file with per-model prices per 1M tokens.")
-    parser.add_argument("--dataset", default=str(DATASET))
+    parser.add_argument("--dataset", default=str(SAMPLE), help="Default: the fixed 25-listing sample.")
     parser.add_argument("--list-models", action="store_true", help="Print the models your API key can use.")
     parser.add_argument("--oracle", action="store_true", help="Self-check with gold answers, no network.")
     parser.add_argument("--out", default=str(RESULTS_DIR))
@@ -238,7 +269,8 @@ def main(argv: list[str] | None = None) -> int:
                   "Use --list-models to see what is available.", file=sys.stderr)
 
     prices = json.loads(Path(args.prices).read_text(encoding="utf-8")) if args.prices else None
-    report = benchmark_models(args.dataset, models, limit=args.limit, prices=prices, progress=True)
+    report = benchmark_models(args.dataset, models, limit=args.limit, prices=prices, progress=True,
+                              pause_sec=args.pause)
     csv_path, md_path = write_outputs(report, Path(args.out))
     for model, data in report["models"].items():
         print(f"{model:40s} fields {_fmt(data['field_extraction_accuracy'], 'pct'):>7s}  "

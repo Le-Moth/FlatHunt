@@ -9,3 +9,6 @@
 *.ini text eol=lf
 *.svg text eol=lf
 *.txt text eol=lf
+*.jsonl text eol=lf
+*.bat text eol=crlf
+*.sh text eol=lf

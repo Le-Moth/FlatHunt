@@ -60,13 +60,40 @@ tool's own site, with the date you checked.
 | Commute time priced | yes | | |
 | Local landlord and realtor practices | yes (RAG) | | |
 
-## Demo video script (3:00)
+## How to try it (paste into Devpost)
 
-| Time | Show | Say |
-|---|---|---|
-| 0:00–0:25 | A real listing with "all inclusive" in the title and "utilities separate" below | "Rent is not the cost. Listings hide utilities, fees and deposits, and every city has its own tricks." |
-| 0:25–1:00 | Step 1 → Load demo set (or your own 3 listings, one as a photo); Step 3 progress | "Qwen reads each listing, every number must quote the original text, and a local knowledge base flags practices like no contract or the last month instead of a deposit." |
-| 1:00–1:40 | Table: move-in cash split, monthly cost, an amber unknown; fill it in → "Confirmed by you" | "Unknown is never zero. Call the landlord, type the real value, everything recalculates." |
-| 1:40–2:20 | Chart and sliders; raise commute; read the explanation | "Move a priority and the ranking explains itself: B is now first because…" |
-| 2:20–2:45 | Click a red flag → quote highlighted; point at Deal Score vs. Data Confidence | "Every risk shows its source. Deal Score says how good it looks; Data Confidence says how much of that is proven." |
-| 2:45–3:00 | Accuracy report numbers (live run) | "Tested on 100 labelled listings and three models. FlatHunt: your true cost of renting." |
+> FlatHunt is free and runs on your own computer; it is not hosted online.
+> 1. Install Python 3.11+ from python.org (Windows: tick "Add python.exe to PATH").
+> 2. Download the ZIP from https://github.com/Le-Moth/FlatHunt (green Code button → Download ZIP) and unzip it.
+> 3. Get a free Groq API key: sign in at https://console.groq.com/keys, click "Create API Key", copy it (starts with gsk_, shown once). No credit card is needed.
+> 4. Double-click `start_windows.bat` (Mac/Linux: `bash start_mac_linux.sh`). Paste the key when asked; the browser opens FlatHunt.
+> 5. Press "Load demo set" to try it with three sample flats.
+> Full guide with troubleshooting: docs/QUICKSTART.md.
+
+## Demo video script (≈3:45, limit 4:00)
+
+Rules: every `{...}` is a real measurement from the repository or your
+interviews. If you have not measured it, cut the sentence; do not estimate.
+Record the whole flow live with the real model (no mocked answers).
+
+| Time | Rubric | Show | Say |
+|---|---|---|---|
+| 0:00–0:20 | V1.1, V1.2, V3.1 | A real listing: "all inclusive" title, "utilities separate" below | "In Tbilisi the price in a listing is rarely the price you pay: separate utilities, a 50% agent fee, 'first and last month', no contract. {M} of the {N} renters I asked were surprised after moving in. FlatHunt is free and runs on your own computer: one double-click and a free Groq key." |
+| 0:20–0:55 | R1.1, R2.1 | Step 1 (one listing as a screenshot) → Step 2 → Step 3 progress → result | "I add three listings — this one is just a screenshot, read by a vision model — my university, my budget, and what an hour of my time is worth. First result: 1,400 lari, utilities separate, agent fee 50%. Expected: a 700-lari fee and utilities unknown. That is exactly what we get: 3,500 to move in, and only 1,400 comes back." |
+| 0:55–1:25 | A2.1, A1.1, A1.2 | `evaluation/results/model_benchmark.md` | "Qwen 3.8 27B turns each listing into a strict JSON schema at temperature zero, and every value must quote the listing. Python then checks each quote: no quote, no fact, and unknown is never zero. On the same 25 listings, Qwen against {model B} and {model C}: {the measured result and why Qwen was chosen}." |
+| 1:25–1:50 | A3.1, A3.2, A2.2 | `evaluation/results/accuracy_report.md` | "On 100 labelled listings: {x}% of money fields, {y}% of quotes exact, {z}% of missing terms kept unknown. Trust numbers that carry a quote; arithmetic is Python, not the model. Transit times are estimates, the listings are synthetic, and risk notes are market practice, not legal advice." |
+| 1:50–2:15 | V2.1, V2.2, D4.1, D4.2 | Chart → raise "Commute time" → explanation → click a red flag (quote highlights) | "Cost against commute; raise a priority and the ranking explains itself. Click a risk and its exact words light up. Ten listings took me {X} minutes in a spreadsheet with {Y} mistakes, and {Z} minutes here." |
+| 2:15–2:27 | R2.2 | A weekly-price listing and a USD listing in the table | "Second case: a weekly price and a dollar price. Expected: converted to a month, currency kept. 260 lari a week times 4.33 is 1,125.80 a month — and that is what we get." |
+| 2:27–2:39 | R2.3 | Same three listings analysed again in a new comparison, side by side; or the green `FLATHUNT_LIVE_EVAL=1 pytest evaluation -k repeatability` output | "Same listings, analysed again: identical numbers, flags and ranking." |
+| 2:39–2:51 | R2.4 | The complex two-language listing | "A hard one: two languages, two different prices, no contract. FlatHunt does not guess — it flags a contradiction, keeps the rent unknown, and drops Data Confidence." |
+| 2:51–3:05 | R3.1, R3.2 | Upload a .zip as a photo → error; analyse two flats, switch Wi-Fi off, add a third → error → Wi-Fi on → "Retry failed only" | "A broken file: a clear error, my other flats stay. A different failure — the AI service drops mid-analysis: finished flats are kept, and 'Retry failed only' continues." |
+| 3:05–3:25 | A4.1, A4.2 | The fixing commit / test for the issue you checked | "{One case you checked yourself, e.g.: the AI-written code counted 'first and last month' as three months at move-in. I compared it with the spec, fixed it, and a test now guards it.}" |
+| 3:25–3:45 | D1.1, D2.1, D3.1 | The comparison table | "One visual language: green confirmed, amber unknown, red conflict, blue confirmed by you. Unknown cells are one click from fixing: call the landlord, type the number, and everything recalculates. FlatHunt: don't find the cheapest listing — find the cheapest flat." |
+
+Before recording R2.2, check the real numbers on screen. The weekly example
+above is listing L021 from `evaluation/dataset_100_labeled.jsonl`
+(260 GEL per week × 4.33 = 1,125.80 per month); paste that listing, or say the
+numbers you actually see.
+Before recording R2.3 with the real model, run the repeatability test live: if
+the model's answers differ between runs, say so honestly; the Python part is
+deterministic.

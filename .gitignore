@@ -9,3 +9,5 @@ __pycache__/
 .idea/
 # Oracle runs only check the evaluation harness; never commit them as results
 evaluation/results/*_oracle*
+# Resume checkpoints of live evaluation runs (the results/CSV files are committed)
+evaluation/results/accuracy_checkpoint*.jsonl
