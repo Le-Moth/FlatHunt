@@ -132,6 +132,9 @@ const ROWS = [
       const c = l.commute || {};
       if (c.route_confidence === "no_destinations") return { text: "No places added (step 2)", unknown: false };
       if (c.avg_one_way_minutes === null || c.avg_one_way_minutes === undefined) {
+        if (l.geocode_status === "ok" && (c.unknown_points || []).length) {
+          return { text: `Place not found on the map: ${c.unknown_points.join(", ")} (edit in step 2)`, unknown: true };
+        }
         return { text: "Flat address unknown", unknown: true };
       }
       return {
