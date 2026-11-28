@@ -207,3 +207,19 @@ def test_valid_png_without_recognized_text(monkeypatch):
         extract_text_from_image(_png_bytes(), "image/png")
 
     assert error.value.error_code == "OCR_NO_TEXT"
+
+
+def test_english_listing_with_russian_sentences_is_mixed():
+    text = (
+        "ЦЕНА 900 GEL в месяц! Cozy 1-bedroom in Vera, renovated. "
+        "Price: 950 GEL per month, utilities paid separately. Без договора."
+    )
+    assert normalize_listing_text(text)["detected_language"] == "mixed"
+
+
+def test_one_foreign_word_does_not_make_mixed():
+    text = (
+        "Bright 2-bedroom apartment for rent in Vake, 1200 GEL per month, utilities included. "
+        "Refundable deposit one month, written lease, balcony and new kitchen. Тбилиси."
+    )
+    assert normalize_listing_text(text)["detected_language"] == "en"

@@ -1,9 +1,9 @@
-# FlatHunt - Stages 1–7
+# FlatHunt
 
 **FlatHunt - Your True Cost of Renting.** An AI auditor for rental listings that
 works out the real cost of a home, not just the price in the headline.
 
-This repository implements **Stages 1–7 of the spec**:
+This repository implements **all 8 stages of the spec**:
 
 - Stage 1 - site skeleton, SQLite schema, and input protection;
 - Stage 2 - Qwen 3.8 27B, a strict JSON Schema, and the independent Evidence Validator;
@@ -18,13 +18,16 @@ This repository implements **Stages 1–7 of the spec**:
   add, analyse, correct, resolve risks, re-rank with sliders;
 - Stage 7 - the comparison website: 4 steps and 4 linked views (chart,
   priority sliders, side-by-side table, explanation and risk drawer with
-  quote highlighting).
+  quote highlighting);
+- Stage 8 - evaluation suite: model benchmark (A1.2), accuracy on 100
+  labelled listings (A3.1), reliability tests R2.1–R2.4 and R3.1–R3.2, and a
+  Devpost kit (`docs/devpost_kit.md`).
 
 Listing **photos and screenshots are read by a multimodal (vision) model first**;
 Tesseract OCR is only a fallback. Swap in a stronger vision model later by
 changing `VISION_MODEL` - no code changes needed.
 
-The evaluation suite on 100 labelled listings arrives in Stage 8.
+The live model numbers come from running the evaluation with your API key (see Evaluation).
 There are no mock responses pretending to be them.
 
 ---
@@ -55,15 +58,18 @@ There are no mock responses pretending to be them.
 | **Stage 6** - additive auto-migration for an existing `flathunt.db` | `backend/database.py` | ✅ |
 | **T7.1** - 4-step flow, one design system, status colours | `frontend/index.html`, `frontend/css/styles.css` | ✅ |
 | **T7.2** - Functions 23–34 (API client, inputs, chart, sliders, table, editor, explanation, radar, quote highlight, error banner) | `frontend/js/*.js` | ✅ |
+| **T8.1** - `benchmark_models()` (Function 35) | `evaluation/run_model_benchmark.py` | ✅ ready to run live |
+| **T8.1** - `evaluate_full_dataset()` (Function 36) + 100 labelled listings | `evaluation/run_accuracy_eval.py`, `evaluation/dataset_100_labeled.jsonl` | ✅ ready to run live |
+| **T8.2** - Functions 37–42 (R2.1–R2.4, R3.1–R3.2) | `evaluation/test_reliability_r2_r3.py` | ✅ offline; live with `FLATHUNT_LIVE_EVAL=1` |
+| **T8.3** - Devpost kit, A4 review log | `docs/devpost_kit.md`, `docs/A4_review_log.md` | ✅ templates; interviews/video are the team's |
 | **R3.1** - structured input errors | `backend/routes/listings.py` | ✅ |
 | **R3.2** - `503`/`502` without mock data; RAG falls back to rules | `backend/routes/*.py` | ✅ |
 | Database skeleton: the 6 tables from spec section 2 | `backend/models.py`, `backend/database.py` | ✅ |
 | FastAPI + static demo page (English UI) | `backend/app.py`, `frontend/` | ✅ |
-| Tests | `tests/` | ✅ 306 passed + browser run of the full flow |
+| Tests | `tests/`, `evaluation/` | ✅ 329 passed + browser run of the full flow |
 
 ### Deliberately not here yet
 
-- evaluation suite on 100 listings (Stage 8).
 
 ---
 
@@ -118,6 +124,18 @@ flathunt/
 │       ├── table_view.js           # Functions 29–30: side by side, inline editor
 │       ├── explanation_drawer.js   # Functions 31–33: why it leads, radar, quotes
 │       └── error_banner.js         # Function 34: R3.1 / R3.2 messages, retry
+├── evaluation/
+│   ├── build_dataset.py            # builds the 100 labelled listings
+│   ├── dataset_100_labeled.jsonl   # 100 synthetic listings with gold labels
+│   ├── metrics.py                  # scoring + oracle self-check
+│   ├── run_model_benchmark.py      # Function 35 (A1.2)
+│   ├── run_accuracy_eval.py        # Function 36 (A3.1)
+│   ├── test_reliability_r2_r3.py   # Functions 37–42
+│   └── results/                    # reports written by the live runs
+├── docs/
+│   ├── FlatHunt_Spec.md            # the specification (English)
+│   ├── A4_review_log.md            # defects caught in AI-written code
+│   └── devpost_kit.md              # V1/V2 templates, demo script, checklist
 └── tests/
     ├── test_config.py
     ├── test_input_cleaner.py
@@ -135,6 +153,7 @@ flathunt/
     ├── test_scoring_engine.py
     ├── test_compare_api.py
     ├── test_projects_api.py
+    ├── test_evaluation_harness.py
     └── test_api.py
 ```
 
@@ -225,7 +244,7 @@ On first start `flathunt.db` is created in the `flathunt/` root (override with
 python -m pytest -q
 ```
 
-Expected result: `306 passed`. Tests never touch the network: Qwen and the
+Expected result: `329 passed` (tests/ and evaluation/, all offline). Tests never touch the network: Qwen and the
 vision model are replaced by fakes, and the vision model is switched off by
 default in tests so a real key in `.env` is never used.
 
@@ -241,8 +260,8 @@ broken it returns `503` and `status="degraded"` instead of claiming `ok`.
 ```json
 {
   "status": "ok",
-  "stage": 7,
-  "version": "0.7.0",
+  "stage": 8,
+  "version": "0.8.0",
   "default_market": "tbilisi_ge",
   "database": "ok",
   "market": "ok",
@@ -517,6 +536,57 @@ contradictions about it.
 adds missing columns to an existing `flathunt.db` (additive only, nothing is
 dropped), so earlier data keeps working.
 
+## Evaluation (Stage 8)
+
+All commands run from the repository root and use `QWEN_API_KEY`,
+`QWEN_BASE_URL` and `QWEN_MODEL` from `.env`. Reports go to `evaluation/results/`.
+
+| Spec | Command | Output |
+|---|---|---|
+| A3.1 accuracy, 100 listings | `python -m evaluation.run_accuracy_eval` | `accuracy_report.md`, `accuracy_results.json` |
+| A1.2 benchmark, 25 listings × 3 models | `python -m evaluation.run_model_benchmark --models qwen/qwen3.8-27b <open-weight> <hosted> --prices evaluation/prices.json` | `model_benchmark.md`, `.csv` |
+| Models your key can use | `python -m evaluation.run_model_benchmark --list-models` | list |
+| R2/R3 against the real model | `FLATHUNT_LIVE_EVAL=1 pytest evaluation` (PowerShell: `$env:FLATHUNT_LIVE_EVAL=1; pytest evaluation`) | pytest output |
+
+**Targets (A3.1):** financial fields ≥ 95 %, quote accuracy ≥ 98 %, unknown
+handling ≥ 95 %, valid JSON = 100 %. The accuracy script exits with code 1 if a
+target is missed and lists every wrong field.
+
+**What is measured.**
+
+| Metric | Meaning |
+|---|---|
+| Financial accuracy | rent amount/currency/period/status, deposit type/amount/months, utilities status/amount, agent fee status/percent/amount vs. gold, after the Evidence Validator |
+| Quote accuracy | share of the model's **raw** quotes that really occur in the listing (before the validator drops the rest) |
+| Unknown handling | fields the listing does not state: correct only if left unknown (0 counts as wrong) |
+| Hallucination rate | of those fields, how often a concrete value was given anyway |
+| Valid JSON | responses that pass the strict JSON Schema |
+| Contradiction recall | listings with a planted contradiction where it was found |
+| RAG recall | expected local nuances found; advisory "needs clarification" notes are reported separately from false positives |
+
+**About the dataset.** The 100 listings are synthetic: written for this
+evaluation from phrases that mirror Tbilisi listings (standard, other
+period/currency, short, informal, Russian and mixed, contradictions, realtor
+traps, clean). Labels are correct by construction and every gold quote is an
+exact substring. This makes the numbers reproducible, but they are not a
+substitute for real listings: add real, anonymised listings in the same format
+before quoting accuracy publicly. RAG recall on this set is optimistic because
+the wording is close to the knowledge-base triggers.
+
+**Oracle mode** (`--oracle`) answers from the gold labels with no network.
+It must score 100 %; it checks the evaluation code, not the model. Its files
+end in `_oracle` and are not committed.
+
+**R2/R3 tests** run through the website's real REST API. Offline, the real
+`call_qwen_api` code runs (JSON parsing, schema validation, retries) and only
+the HTTP response is replaced by the oracle. R3.2 outages are always
+simulated (HTTP 503 and timeout), checking 3 attempts with 1 s / 2 s backoff,
+kept results, no fake data, and recovery.
+
+**Costs.** `cost_per_listing_usd` is computed only from the prices you put in
+`--prices` (per 1M input/output tokens, from your provider's price page);
+without them it is `n/a`.
+
 ---
 
 ## Validation error codes
@@ -568,15 +638,15 @@ the garbage check runs before the length check, as in the spec example.
 
 ## Known limitations (A3.2)
 
-- Only `tbilisi_ge` is supported; currency GEL. A new market is one JSON file.
-- The AI audit needs `QWEN_API_KEY`. Without a key, text checks and the RAG
-  fallback still work and `/api/listings/extract` returns a clear `503`.
-- Photo reading needs a model that accepts images, or Tesseract as a fallback.
-- Public transport time is a distance-based estimate at an average city speed
-  (no free transit routing API); it is labelled `estimated_distance`.
-- Nominatim allows about one request per second; results are cached in memory.
-- The Evidence Validator checks that a quote **exists**, not the model's
-  arithmetic; that is covered by the Stage 8 evaluation and the True Cost Engine.
-- **The RAG module describes common market practices and everyday risks. It is
-  not legal advice and does not replace a lawyer.**
-- No authentication, rate limiting, or Alembic migrations: this is a hackathon prototype.
+| Area | Limitation | Mitigation |
+|---|---|---|
+| Markets | Only `tbilisi_ge` (GEL). | A new market is one JSON file plus knowledge-base cards. |
+| Model | The AI audit needs `QWEN_API_KEY`. | Without it: a clear 503, never mock data; text checks, RAG fallback, costs and scores still work. |
+| Evidence | The validator checks that a quote **exists**, not that the model read it correctly. | Accuracy report (A3.1) and the user's own corrections (`user_verified`). |
+| Legal | **The RAG module describes common market practices and everyday risks. It is not legal advice and does not replace a lawyer.** | Shown in the API response and on every page. |
+| Commute | Public transport time is a distance estimate at an average city speed (no free transit routing API). | Labelled `estimated_distance`; walking/car/bike use OpenRouteService with a key. |
+| Geocoding | Nominatim allows about 1 request per second. | In-memory cache; addresses are geocoded once. |
+| Photos | Need a model that accepts images, or Tesseract. | Vision model first, OCR fallback, clear error if neither. |
+| Evaluation data | The 100 listings are synthetic. | Replace or extend with real anonymised listings before public claims. |
+| Languages | Detection covers en / ru / ka / pl / mixed; the dataset covers en, ru and mixed only. | Add Georgian listings to the dataset. |
+| Security | No authentication or rate limiting. | Hackathon prototype; run locally. |

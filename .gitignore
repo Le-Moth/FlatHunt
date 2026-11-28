@@ -7,3 +7,5 @@ __pycache__/
 *.db-wal
 *.db-shm
 .idea/
+# Oracle runs only check the evaluation harness; never commit them as results
+evaluation/results/*_oracle*

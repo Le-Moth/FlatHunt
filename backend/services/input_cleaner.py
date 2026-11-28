@@ -351,6 +351,11 @@ def _detect_language(cleaned_text: str) -> str:
     dominant_script, dominant_count = max(counts.items(), key=lambda item: item[1])
     if dominant_count / total < 0.8 or dominant_script == "other":
         return "mixed"
+    # A second script with whole phrases (>= 10 % of letters) also means two
+    # languages, e.g. an English listing with Russian sentences (R2.4).
+    second = max(count for script, count in counts.items() if script not in (dominant_script, "other"))
+    if second / total >= 0.10:
+        return "mixed"
 
     if dominant_script == "ka":
         return "ka"
