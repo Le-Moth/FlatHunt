@@ -59,11 +59,16 @@ export function autoNormalizeSliders(changedKey, newValue) {
     next[key] = otherTotal > 0 ? ((weights[key] || 0) / otherTotal) * rest : rest / others.length;
   });
   // Round to whole percents and put the remainder on the largest other slider.
-  Object.keys(next).forEach((key) => (next[key] = Math.round(next[key])));
-  const drift = 100 - Object.values(next).reduce((a, b) => a + b, 0);
-  if (drift) {
-    const target = others.slice().sort((a, b) => next[b] - next[a])[0];
-    next[target] += drift;
+  // A weight is never pushed below 0 (the server rejects negative weights).
+  Object.keys(next).forEach((key) => (next[key] = Math.max(0, Math.round(next[key]))));
+  let drift = 100 - Object.values(next).reduce((a, b) => a + b, 0);
+  while (drift !== 0) {
+    const pool = drift > 0 ? others : others.filter((key) => next[key] > 0);
+    const target = (pool.length ? pool : [changedKey]).slice().sort((a, b) => next[b] - next[a])[0];
+    const step = drift > 0 ? drift : -Math.min(-drift, next[target]);
+    if (step === 0) break;
+    next[target] += step;
+    drift -= step;
   }
   weights = next;
   lastChanged = changedKey;
